@@ -1,0 +1,586 @@
+"use strict";
+
+/* ================= Audio ================= */
+let audioCtx = null;
+let masterGain = null;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.5;
+    masterGain.connect(audioCtx.destination);
+  }
+  if (audioCtx.state === "suspended") audioCtx.resume();
+}
+
+function midiToFreq(m) {
+  return 440 * Math.pow(2, (m - 69) / 12);
+}
+
+function playTone(midi, when, durSec) {
+  ensureAudio();
+  const f = midiToFreq(midi);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(0.9, when + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.001, when + Math.max(durSec * 1.4, 0.4) + 1.2);
+  g.connect(masterGain);
+  const partials = [[1, 1], [2, 0.35], [3, 0.15], [4, 0.06]];
+  const stop = when + Math.max(durSec * 1.4, 0.4) + 1.4;
+  for (const [mult, amp] of partials) {
+    const o = audioCtx.createOscillator();
+    o.type = "sine";
+    o.frequency.value = f * mult;
+    const og = audioCtx.createGain();
+    og.gain.value = amp;
+    o.connect(og).connect(g);
+    o.start(when);
+    o.stop(stop);
+  }
+}
+
+function playClick(when, accent) {
+  ensureAudio();
+  const o = audioCtx.createOscillator();
+  o.type = "square";
+  o.frequency.value = accent ? 1600 : 1000;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.12, when);
+  g.gain.exponentialRampToValueAtTime(0.001, when + 0.06);
+  o.connect(g).connect(masterGain);
+  o.start(when);
+  o.stop(when + 0.08);
+}
+
+/* ================= Clavier ================= */
+const MIDI_MIN = 36; // C2
+const MIDI_MAX = 96; // C7
+const keyRects = {}; // midi -> {x, w, h, black}
+const keyEls = {};
+
+const keyboardEl = document.getElementById("keyboard");
+const canvas = document.getElementById("fall");
+const ctx = canvas.getContext("2d");
+
+function isBlack(midi) {
+  return [1, 3, 6, 8, 10].includes(midi % 12);
+}
+
+function layoutKeyboard() {
+  const width = keyboardEl.clientWidth;
+  const height = keyboardEl.clientHeight;
+  let whiteCount = 0;
+  for (let m = MIDI_MIN; m <= MIDI_MAX; m++) if (!isBlack(m)) whiteCount++;
+  const whiteW = width / whiteCount;
+  const blackW = whiteW * 0.62;
+  const blackH = height * 0.62;
+  let wi = 0;
+  for (let m = MIDI_MIN; m <= MIDI_MAX; m++) {
+    if (!isBlack(m)) {
+      keyRects[m] = { x: wi * whiteW, w: whiteW, h: height, black: false };
+      wi++;
+    }
+  }
+  for (let m = MIDI_MIN; m <= MIDI_MAX; m++) {
+    if (isBlack(m)) {
+      const leftWhite = m - 1;
+      keyRects[m] = {
+        x: keyRects[leftWhite].x + keyRects[leftWhite].w - blackW / 2,
+        w: blackW,
+        h: blackH,
+        black: true,
+      };
+    }
+  }
+  for (const m in keyEls) {
+    const r = keyRects[m];
+    const el = keyEls[m];
+    el.style.left = r.x + "px";
+    el.style.width = r.w + "px";
+    el.style.height = r.h + "px";
+  }
+  layoutCanvas();
+}
+
+function noteName(midi) {
+  const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  return names[midi % 12] + (Math.floor(midi / 12) - 1);
+}
+
+function buildKeyboard() {
+  keyboardEl.innerHTML = "";
+  for (let m = MIDI_MIN; m <= MIDI_MAX; m++) {
+    const el = document.createElement("div");
+    el.className = "key " + (isBlack(m) ? "black" : "white");
+    el.dataset.midi = m;
+    if (!isBlack(m) && m % 12 === 0) {
+      const lbl = document.createElement("span");
+      lbl.textContent = noteName(m);
+      el.appendChild(lbl);
+    }
+    const finger = document.createElement("span");
+    finger.className = "finger-label";
+    el.appendChild(finger);
+    keyboardEl.appendChild(el);
+    keyEls[m] = el;
+
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      pressKey(m, true);
+    });
+    el.addEventListener("pointerup", () => releaseKey(m));
+    el.addEventListener("pointerleave", () => releaseKey(m));
+  }
+  layoutKeyboard();
+}
+
+function layoutCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+/* ================= Entrées ================= */
+const KEYMAP = {
+  a: 60, w: 61, s: 62, e: 63, d: 64, f: 65, t: 66, g: 67, y: 68,
+  h: 69, u: 70, j: 71, k: 72, o: 73, l: 74, p: 75, ";": 76,
+};
+const heldKeys = new Set();
+
+window.addEventListener("keydown", (e) => {
+  if (e.repeat || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  const m = KEYMAP[e.key.toLowerCase()];
+  if (m !== undefined) pressKey(m, true);
+});
+window.addEventListener("keyup", (e) => {
+  const m = KEYMAP[e.key.toLowerCase()];
+  if (m !== undefined) releaseKey(m);
+});
+
+function pressKey(midi, fromUser) {
+  ensureAudio();
+  if (heldKeys.has(midi)) return;
+  heldKeys.add(midi);
+  const el = keyEls[midi];
+  if (el) el.classList.add("pressed");
+  playTone(midi, audioCtx.currentTime, 1.2);
+  if (fromUser && transport.playing) {
+    if (transport.mode === "practice") handlePracticePress(midi);
+    else if (transport.mode === "dictation" && transport.phase === "reproduce") handleDictationPress(midi);
+  }
+}
+
+function releaseKey(midi) {
+  heldKeys.delete(midi);
+  const el = keyEls[midi];
+  if (el) el.classList.remove("pressed");
+}
+
+/* ================= Transport ================= */
+const transport = {
+  playing: false,
+  mode: "practice",
+  phase: null, // "listen" puis "reproduce" en mode dictée
+  song: null,
+  bpm: 100,
+  tempoPct: 100,
+  startCtxTime: 0,
+  startBeat: 0,
+  notes: [], // notes filtrées avec état
+  seq: [], // extrait à reproduire (mode dictée)
+  dictIdx: 0,
+  metronome: false,
+  lastClickBeat: -1,
+};
+
+function spb() {
+  return 60 / transport.bpm * (100 / transport.tempoPct);
+}
+function currentBeat() {
+  if (!transport.playing) return 0;
+  return transport.startBeat + (audioCtx.currentTime - transport.startCtxTime) / spb();
+}
+
+function filteredNotes() {
+  const hand = document.getElementById("hand-select").value;
+  return transport.song.notes.filter((n) => hand === "both" || n.hand === hand);
+}
+
+function dictationCount() {
+  const v = document.getElementById("dictation-size").value;
+  return v === "all" ? Infinity : parseInt(v, 10);
+}
+
+function startTransport() {
+  ensureAudio();
+  stopTransport(true);
+  transport.playing = true;
+  transport.mode = document.getElementById("mode-select").value;
+  transport.tempoPct = parseInt(document.getElementById("tempo").value, 10);
+  transport.metronome = document.getElementById("metronome").checked;
+  transport.startCtxTime = audioCtx.currentTime + 0.1;
+  transport.startBeat = 0;
+  transport.lastClickBeat = -1;
+  if (transport.mode === "dictation") {
+    transport.phase = "listen";
+    transport.seq = filteredNotes().slice(0, dictationCount());
+    transport.dictIdx = 0;
+    transport.notes = transport.seq.map((n) => ({ ...n, state: "pending" }));
+  } else {
+    transport.phase = null;
+    transport.seq = [];
+    transport.notes = filteredNotes().map((n) => ({ ...n, state: "pending" }));
+  }
+  // En écoute et en dictée, l'application joue elle-même les notes
+  if (transport.mode === "listen" || transport.mode === "dictation") {
+    for (const n of transport.notes) {
+      playTone(n.midi, transport.startCtxTime + n.t * spb(), Math.max(n.dur * spb() * 0.9, 0.15));
+    }
+  }
+  score.hits = 0; score.misses = 0; score.combo = 0;
+  updateScore();
+  document.getElementById("score-bar").hidden = transport.mode !== "practice";
+  const btn = document.getElementById("btn-play");
+  btn.textContent = "⏸ Pause";
+  btn.classList.add("playing");
+}
+
+function stopTransport(silent) {
+  transport.playing = false;
+  transport.phase = null;
+  for (const m in keyEls) {
+    keyEls[m].classList.remove("active", "hit-flash", "miss-flash");
+    const fl = keyEls[m].querySelector(".finger-label");
+    if (fl) fl.textContent = "";
+  }
+  if (!silent) {
+    const btn = document.getElementById("btn-play");
+    btn.textContent = "▶ Jouer";
+    btn.classList.remove("playing");
+  }
+}
+
+function togglePlay() {
+  if (transport.playing) stopTransport();
+  else startTransport();
+}
+
+/* ================= Pratique / score ================= */
+const score = { hits: 0, misses: 0, combo: 0 };
+
+function updateScore() {
+  document.getElementById("score-hits").textContent = score.hits;
+  document.getElementById("score-misses").textContent = score.misses;
+  document.getElementById("score-combo").textContent = score.combo;
+  const total = score.hits + score.misses;
+  document.getElementById("score-accuracy").textContent =
+    total === 0 ? "100%" : Math.round((score.hits / total) * 100) + "%";
+}
+
+function handlePracticePress(midi) {
+  const cur = currentBeat();
+  const pre = 0.25 / spb(); // fenêtre d'anticipation en temps
+  const post = 0.35 / spb();
+  let best = null;
+  for (const n of transport.notes) {
+    if (n.state !== "pending" || n.midi !== midi) continue;
+    if (cur >= n.t - pre && cur <= n.t + n.dur + post) {
+      if (!best || n.t < best.t) best = n;
+    }
+  }
+  const el = keyEls[midi];
+  if (best) {
+    best.state = "hit";
+    score.hits++;
+    score.combo++;
+    if (el) {
+      el.classList.add("hit-flash");
+      setTimeout(() => el.classList.remove("hit-flash"), 250);
+    }
+  } else {
+    // touche jouée mais aucune note active correspondante
+    let anyActive = false;
+    for (const n of transport.notes) {
+      if (n.state === "pending" && cur >= n.t - pre && cur <= n.t + n.dur + post) anyActive = true;
+    }
+    if (anyActive && el) {
+      el.classList.add("miss-flash");
+      setTimeout(() => el.classList.remove("miss-flash"), 200);
+    }
+  }
+  updateScore();
+}
+
+function handleDictationPress(midi) {
+  const seq = transport.seq;
+  if (transport.dictIdx >= seq.length) return;
+  const n = seq[transport.dictIdx];
+  const el = keyEls[midi];
+  if (midi === n.midi) {
+    score.hits++;
+    score.combo++;
+    transport.dictIdx++;
+    if (el) {
+      el.classList.add("hit-flash");
+      setTimeout(() => el.classList.remove("hit-flash"), 250);
+    }
+    if (transport.dictIdx >= seq.length) {
+      updateScore();
+      stopTransport();
+      return;
+    }
+  } else {
+    score.misses++;
+    score.combo = 0;
+    if (el) {
+      el.classList.add("miss-flash");
+      setTimeout(() => el.classList.remove("miss-flash"), 200);
+    }
+  }
+  updateScore();
+}
+
+function updatePractice() {
+  const cur = currentBeat();
+  const post = 0.35 / spb();
+  for (const n of transport.notes) {
+    if (n.state === "pending" && cur > n.t + n.dur + post) {
+      n.state = "miss";
+      score.misses++;
+      score.combo = 0;
+      const el = keyEls[n.midi];
+      if (el) {
+        el.classList.add("miss-flash");
+        setTimeout(() => el.classList.remove("miss-flash"), 300);
+      }
+      updateScore();
+    }
+  }
+  if (transport.playing && transport.notes.length &&
+      transport.notes.every((n) => n.state !== "pending")) {
+    stopTransport();
+  }
+}
+
+/* ================= Rendu des notes qui tombent ================= */
+const PX_PER_SEC = 230;
+
+function draw() {
+  requestAnimationFrame(draw);
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+
+  // ligne d'arrivée
+  ctx.fillStyle = "rgba(255,255,255,0.25)";
+  ctx.fillRect(0, h - 2, w, 2);
+
+  if (!transport.playing || !transport.song) {
+    if (transport.playing) return;
+    return;
+  }
+
+  const cur = currentBeat();
+  const s = spb() * PX_PER_SEC; // pixels par temps
+
+  // Dictée : fin de la phase d'écoute -> début de la reproduction
+  if (transport.mode === "dictation" && transport.phase === "listen" && transport.seq.length) {
+    const end = transport.seq.reduce((m, n) => Math.max(m, n.t + n.dur), 0);
+    if (cur > end + 0.3) {
+      transport.phase = "reproduce";
+      document.getElementById("score-bar").hidden = false;
+      for (const m in keyEls) {
+        keyEls[m].classList.remove("active");
+        const fl = keyEls[m].querySelector(".finger-label");
+        if (fl) fl.textContent = "";
+      }
+    }
+  }
+
+  // Dictée, phase reproduction : on fige les notes et on surligne la touche attendue
+  if (transport.mode === "dictation" && transport.phase === "reproduce") {
+    const n = transport.seq[transport.dictIdx];
+    if (n) {
+      const el = keyEls[n.midi];
+      if (el) {
+        el.classList.add("active");
+        const fl = el.querySelector(".finger-label");
+        if (fl) fl.textContent = n.finger;
+      }
+    }
+    return;
+  }
+
+  // métronome
+  if (transport.metronome) {
+    const beat = Math.floor(cur);
+    if (beat !== transport.lastClickBeat && cur >= 0) {
+      transport.lastClickBeat = beat;
+      playClick(audioCtx.currentTime, beat % 4 === 0);
+    }
+  }
+
+  for (const n of transport.notes) {
+    const yBottom = h - (n.t - cur) * s;
+    const yTop = yBottom - n.dur * s;
+    if (yBottom < -60 || yTop > h + 60) continue;
+    const r = keyRects[n.midi];
+    if (!r) continue;
+    const color = n.hand === "L" ? "#ff9f43" : "#5b8cff";
+    const dim = n.state === "hit" ? 0.35 : n.state === "miss" ? 0.2 : 1;
+    ctx.globalAlpha = dim;
+    ctx.fillStyle = color;
+    roundRect(ctx, r.x + 1.5, yTop, r.w - 3, Math.max(yBottom - yTop, 6), 4);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    // doigt
+    ctx.fillStyle = "#0f1220";
+    ctx.font = "bold " + Math.min(14, r.w * 0.4) + "px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(n.finger), r.x + r.w / 2, yTop + Math.min(12, (yBottom - yTop) / 2));
+
+    // allumage de la touche pendant la note (mode écoute) ou note active
+    const el = keyEls[n.midi];
+    if (el && transport.mode === "listen" && cur >= n.t && cur <= n.t + n.dur) {
+      el.classList.add("active");
+    } else if (el && transport.mode === "listen") {
+      el.classList.remove("active");
+    }
+    if (el && transport.mode === "practice" && n.state === "pending" && cur >= n.t - 0.25 / spb()) {
+      el.classList.add("active");
+      const fl = el.querySelector(".finger-label");
+      if (fl) fl.textContent = n.finger;
+    } else if (el && transport.mode === "practice" && n.state === "pending") {
+      el.classList.remove("active");
+    }
+  }
+
+  if (transport.mode === "practice") updatePractice();
+}
+
+function roundRect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+/* ================= Bibliothèque de morceaux ================= */
+const songSelect = document.getElementById("song-select");
+
+function loadCustomSongs() {
+  try {
+    return JSON.parse(localStorage.getItem("pianoLearnCustom") || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function allSongs() {
+  const custom = loadCustomSongs().map((s) => buildSong(s.title, "Perso", s.bpm || 100, s.text));
+  return SONGS.concat(custom);
+}
+
+function refreshSongList(selectTitle) {
+  const songs = allSongs();
+  songSelect.innerHTML = "";
+  songs.forEach((s, i) => {
+    const opt = document.createElement("option");
+    opt.value = i;
+    opt.textContent = `${s.title} — ${s.difficulty} (${s.bpm} BPM)`;
+    songSelect.appendChild(opt);
+  });
+  if (selectTitle) {
+    const idx = songs.findIndex((s) => s.title === selectTitle);
+    if (idx >= 0) songSelect.value = idx;
+  }
+}
+
+function currentSong() {
+  return allSongs()[parseInt(songSelect.value, 10)];
+}
+
+/* ================= Éditeur de morceau ================= */
+const editor = document.getElementById("song-editor");
+document.getElementById("btn-add-song").addEventListener("click", () => {
+  editor.hidden = !editor.hidden;
+});
+document.getElementById("btn-cancel-song").addEventListener("click", () => {
+  editor.hidden = true;
+});
+document.getElementById("btn-save-song").addEventListener("click", () => {
+  const name = document.getElementById("new-song-name").value.trim();
+  const text = document.getElementById("new-song-notes").value;
+  if (!name) return alert("Donne un nom au morceau.");
+  try {
+    buildSong(name, "Perso", 100, text); // valide le format
+  } catch (e) {
+    return alert("Format invalide : " + e.message);
+  }
+  const custom = loadCustomSongs();
+  custom.push({ title: name, bpm: 100, text });
+  localStorage.setItem("pianoLearnCustom", JSON.stringify(custom));
+  refreshSongList(name);
+  editor.hidden = true;
+  document.getElementById("new-song-name").value = "";
+  document.getElementById("new-song-notes").value = "";
+});
+
+/* ================= Transcription audio -> partition ================= */
+document.getElementById("btn-transcribe").addEventListener("click", async () => {
+  const fileInput = document.getElementById("audio-file");
+  const status = document.getElementById("transcribe-status");
+  const file = fileInput.files[0];
+  if (!file) return alert("Choisis d'abord un fichier audio.");
+  const bpm = Math.min(240, Math.max(40, parseInt(document.getElementById("audio-bpm").value, 10) || 100));
+  const btn = document.getElementById("btn-transcribe");
+  btn.disabled = true;
+  try {
+    status.textContent = "⏳ Décodage et analyse de la mélodie…";
+    const text = await transcribeAudioFile(file, bpm, (p) => {
+      status.textContent = "⏳ Analyse de la mélodie… " + Math.round(p * 100) + "%";
+    });
+    const title = file.name.replace(/\.[^.]+$/, "") + " (transcription)";
+    buildSong(title, "Transcription", bpm, text); // valide
+    const custom = loadCustomSongs();
+    custom.push({ title, bpm, text });
+    localStorage.setItem("pianoLearnCustom", JSON.stringify(custom));
+    refreshSongList(title);
+    transport.song = currentSong();
+    transport.bpm = transport.song.bpm;
+    const count = text.split("\n").filter((l) => l && !l.startsWith("R:")).length;
+    status.textContent = "✅ Partition créée : " + count + " notes — « " + title + " » ajouté à la bibliothèque.";
+  } catch (e) {
+    status.textContent = "❌ " + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ================= Contrôles ================= */
+document.getElementById("btn-play").addEventListener("click", togglePlay);
+document.getElementById("btn-stop").addEventListener("click", () => stopTransport());
+document.getElementById("tempo").addEventListener("input", (e) => {
+  document.getElementById("tempo-value").textContent = e.target.value + "%";
+});
+songSelect.addEventListener("change", () => {
+  transport.song = currentSong();
+  transport.bpm = transport.song.bpm;
+});
+
+window.addEventListener("resize", layoutKeyboard);
+
+/* ================= Init ================= */
+buildKeyboard();
+refreshSongList();
+transport.song = currentSong();
+transport.bpm = transport.song.bpm;
+requestAnimationFrame(draw);
