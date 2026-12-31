@@ -116,6 +116,7 @@ function buildKeyboard() {
     el.dataset.midi = m;
     if (!isBlack(m) && m % 12 === 0) {
       const lbl = document.createElement("span");
+      lbl.className = "note-label";
       lbl.textContent = noteName(m);
       el.appendChild(lbl);
     }
@@ -197,6 +198,28 @@ const transport = {
   lastClickBeat: -1,
 };
 
+// Boucle A-B (inspiré d'Orfeo) : bornes en temps (beats), null = désactivé
+let loopA = null;
+let loopB = null;
+
+function transpose() {
+  return parseInt(document.getElementById("transpose").value, 10) || 0;
+}
+
+function withTranspose(notes) {
+  const tr = transpose();
+  return tr === 0 ? notes : notes.map((n) => ({ ...n, midi: n.midi + tr }));
+}
+
+// Programme le son des notes dont le temps est dans [fromBeat, toBeat)
+function scheduleRange(fromBeat, toBeat) {
+  for (const n of transport.notes) {
+    if (n.t >= fromBeat && n.t < toBeat) {
+      playTone(n.midi, transport.startCtxTime + (n.t - transport.startBeat) * spb(), Math.max(n.dur * spb() * 0.9, 0.15));
+    }
+  }
+}
+
 function spb() {
   return 60 / transport.bpm * (100 / transport.tempoPct);
 }
@@ -223,22 +246,33 @@ function startTransport() {
   transport.tempoPct = parseInt(document.getElementById("tempo").value, 10);
   transport.metronome = document.getElementById("metronome").checked;
   transport.startCtxTime = audioCtx.currentTime + 0.1;
-  transport.startBeat = 0;
+  // Count-in : 4 temps de métronome avant le début du morceau
+  transport.startBeat = document.getElementById("countin").checked ? -4 : 0;
   transport.lastClickBeat = -1;
+  const baseNotes = withTranspose(filteredNotes());
   if (transport.mode === "dictation") {
     transport.phase = "listen";
-    transport.seq = filteredNotes().slice(0, dictationCount());
+    transport.seq = baseNotes.slice(0, dictationCount());
     transport.dictIdx = 0;
     transport.notes = transport.seq.map((n) => ({ ...n, state: "pending" }));
   } else {
     transport.phase = null;
     transport.seq = [];
-    transport.notes = filteredNotes().map((n) => ({ ...n, state: "pending" }));
+    transport.notes = baseNotes.map((n) => ({ ...n, state: "pending" }));
   }
   // En écoute et en dictée, l'application joue elle-même les notes
   if (transport.mode === "listen" || transport.mode === "dictation") {
-    for (const n of transport.notes) {
-      playTone(n.midi, transport.startCtxTime + n.t * spb(), Math.max(n.dur * spb() * 0.9, 0.15));
+    scheduleRange(transport.startBeat, Infinity);
+  }
+  // Auto-accompagnement (façon PianoL) : en pratique sur une seule main, l'autre main est jouée par l'app
+  if (transport.mode === "practice") {
+    const hand = document.getElementById("hand-select").value;
+    if (hand !== "both") {
+      for (const n of withTranspose(transport.song.notes)) {
+        if (n.hand !== hand) {
+          playTone(n.midi, transport.startCtxTime + (n.t - transport.startBeat) * spb(), Math.max(n.dur * spb() * 0.9, 0.15));
+        }
+      }
     }
   }
   score.hits = 0; score.misses = 0; score.combo = 0;
@@ -362,6 +396,18 @@ function updatePractice() {
   }
   if (transport.playing && transport.notes.length &&
       transport.notes.every((n) => n.state !== "pending")) {
+    // Fin de leçon : étoiles selon la précision
+    if (currentLesson) {
+      const total = score.hits + score.misses;
+      const acc = total ? score.hits / total : 0;
+      const stars = acc >= 0.9 ? 3 : acc >= 0.75 ? 2 : acc >= 0.5 ? 1 : 0;
+      if (stars > 0) saveStars(currentLesson.id, stars);
+      document.getElementById("transcribe-status").textContent =
+        stars > 0
+          ? "⭐ Leçon « " + currentLesson.title + " » terminée : " + starsLabel(stars) + " — bravo !"
+          : "Leçon « " + currentLesson.title + " » terminée sans étoile — réessaie !";
+      currentLesson = null;
+    }
     stopTransport();
   }
 }
@@ -379,13 +425,41 @@ function draw() {
   ctx.fillStyle = "rgba(255,255,255,0.25)";
   ctx.fillRect(0, h - 2, w, 2);
 
-  if (!transport.playing || !transport.song) {
-    if (transport.playing) return;
-    return;
-  }
-
   const cur = currentBeat();
   const s = spb() * PX_PER_SEC; // pixels par temps
+
+  // Nom d'accord en direct (notes enfoncées + notes en cours de lecture)
+  const activeMidis = new Set(heldKeys);
+  if (transport.playing && transport.mode === "listen") {
+    for (const n of transport.notes) {
+      if (cur >= n.t && cur <= n.t + n.dur) activeMidis.add(n.midi);
+    }
+  }
+  document.getElementById("chord-display").textContent = detectChord([...activeMidis]) || "—";
+
+  // Barre de progression + marqueurs de boucle
+  const fill = document.getElementById("progress-fill");
+  const ma = document.getElementById("loop-marker-a");
+  const mb = document.getElementById("loop-marker-b");
+  if (transport.song && transport.song.duration > 0) {
+    fill.style.width = Math.min(100, Math.max(0, (cur / transport.song.duration) * 100)) + "%";
+    ma.hidden = loopA === null;
+    mb.hidden = loopB === null;
+    if (loopA !== null) ma.style.left = (loopA / transport.song.duration) * 100 + "%";
+    if (loopB !== null) mb.style.left = (loopB / transport.song.duration) * 100 + "%";
+  }
+
+  if (!transport.playing || !transport.song) return;
+
+  // Boucle A-B : retour au point A quand on dépasse B
+  if (transport.playing && loopA !== null && loopB !== null && cur > loopB) {
+    transport.startCtxTime = audioCtx.currentTime - (loopA - transport.startBeat) * spb();
+    if (transport.mode === "listen" || transport.mode === "dictation") scheduleRange(loopA, loopB + 0.001);
+    if (transport.mode === "practice") {
+      for (const n of transport.notes) if (n.t >= loopA && n.t <= loopB) n.state = "pending";
+    }
+    transport.lastClickBeat = -1;
+  }
 
   // Dictée : fin de la phase d'écoute -> début de la reproduction
   if (transport.mode === "dictation" && transport.phase === "listen" && transport.seq.length) {
@@ -614,6 +688,160 @@ document.getElementById("btn-mic").addEventListener("click", async () => {
   }
 });
 
+/* ================= Boucle A-B ================= */
+function loopButtonLabel() {
+  const btn = document.getElementById("btn-loop-toggle");
+  btn.textContent = loopA !== null && loopB !== null ? "🔁 Boucle : on" : "🔁 Boucle : off";
+}
+document.getElementById("btn-loop-a").addEventListener("click", () => {
+  loopA = transport.playing ? currentBeat() : 0;
+  if (loopB !== null && loopB <= loopA) loopB = null;
+  loopButtonLabel();
+});
+document.getElementById("btn-loop-b").addEventListener("click", () => {
+  loopB = transport.playing ? currentBeat() : (transport.song ? transport.song.duration : 0);
+  if (loopA !== null && loopB <= loopA) loopA = Math.max(0, loopB - 4);
+  loopButtonLabel();
+});
+document.getElementById("btn-loop-toggle").addEventListener("click", () => {
+  if (loopA !== null && loopB !== null) { loopA = null; loopB = null; }
+  else if (transport.song) { loopA = 0; loopB = transport.song.duration; }
+  loopButtonLabel();
+});
+
+/* ================= Import de fichier MIDI ================= */
+document.getElementById("btn-import-midi").addEventListener("click", async () => {
+  const status = document.getElementById("transcribe-status");
+  const file = document.getElementById("midi-file").files[0];
+  if (!file) return alert("Choisis d'abord un fichier .mid / .midi.");
+  try {
+    status.textContent = "⏳ Lecture du fichier MIDI…";
+    const parsed = parseMidiFile(await file.arrayBuffer());
+    if (!parsed.notes.length) throw new Error("Aucune note trouvée dans ce fichier.");
+    const text = midiNotesToSongText(parsed.notes);
+    const title = file.name.replace(/\.[^.]+$/, "") + " (MIDI)";
+    buildSong(title, "MIDI", parsed.bpm, text); // valide
+    const custom = loadCustomSongs();
+    custom.push({ title, bpm: parsed.bpm, text });
+    localStorage.setItem("pianoLearnCustom", JSON.stringify(custom));
+    refreshSongList(title);
+    transport.song = currentSong();
+    transport.bpm = transport.song.bpm;
+    status.textContent = "✅ " + parsed.notes.length + " notes importées — « " + title + " » ajouté à la bibliothèque.";
+  } catch (e) {
+    status.textContent = "❌ " + e.message;
+  }
+});
+
+/* ================= Leçons (parcours guidé, façon PianoL) ================= */
+let currentLesson = null;
+const lessonsPanel = document.getElementById("lessons-panel");
+
+function renderLessons() {
+  const stars = loadStars();
+  const list = document.getElementById("lessons-list");
+  list.innerHTML = "";
+  LESSONS.forEach((l, i) => {
+    const item = document.createElement("div");
+    item.className = "lesson-item" + (stars[l.id] ? " done" : "");
+    const num = document.createElement("div");
+    num.className = "num";
+    num.textContent = stars[l.id] ? "✓" : i + 1;
+    const info = document.createElement("div");
+    info.className = "info";
+    const title = document.createElement("div");
+    title.className = "title";
+    title.textContent = l.title;
+    const desc = document.createElement("div");
+    desc.className = "desc";
+    desc.textContent = l.desc;
+    info.appendChild(title);
+    info.appendChild(desc);
+    const st = document.createElement("div");
+    st.className = "stars";
+    st.textContent = starsLabel(stars[l.id] || 0);
+    item.appendChild(num);
+    item.appendChild(info);
+    item.appendChild(st);
+    item.addEventListener("click", () => loadLesson(l));
+    list.appendChild(item);
+  });
+}
+
+function loadLesson(l) {
+  currentLesson = l;
+  transport.song = buildSong(l.title, "Leçon", l.bpm, l.text);
+  transport.bpm = l.bpm;
+  document.getElementById("mode-select").value = "practice";
+  document.getElementById("hand-select").value = "both";
+  lessonsPanel.hidden = true;
+  document.getElementById("transcribe-status").textContent =
+    "📚 Leçon « " + l.title + " » chargée — lance la lecture et joue avec !";
+}
+
+document.getElementById("btn-lessons").addEventListener("click", () => {
+  lessonsPanel.hidden = !lessonsPanel.hidden;
+  if (!lessonsPanel.hidden) renderLessons();
+});
+
+/* ================= Volume, noms de notes, clavier MIDI, progression ================= */
+document.getElementById("volume").addEventListener("input", (e) => {
+  if (masterGain) masterGain.gain.value = (e.target.value / 100) * 0.5;
+});
+
+document.getElementById("note-names").addEventListener("change", (e) => {
+  const show = e.target.checked;
+  for (let m = MIDI_MIN; m <= MIDI_MAX; m++) {
+    if (isBlack(m)) continue;
+    const el = keyEls[m];
+    let lbl = el.querySelector(".note-label");
+    if (!lbl) {
+      lbl = document.createElement("span");
+      lbl.className = "note-label";
+      el.insertBefore(lbl, el.querySelector(".finger-label"));
+    }
+    lbl.textContent = show || m % 12 === 0 ? noteName(m) : "";
+  }
+});
+
+document.getElementById("btn-midi").addEventListener("click", async () => {
+  const status = document.getElementById("transcribe-status");
+  if (!navigator.requestMIDIAccess) {
+    status.textContent = "❌ Web MIDI non supporté par ce navigateur (Chrome/Edge récente OK).";
+    return;
+  }
+  try {
+    const access = await navigator.requestMIDIAccess();
+    let count = 0;
+    access.inputs.forEach((input) => {
+      count++;
+      input.onmidimessage = (msg) => {
+        const cmd = msg.data[0], note = msg.data[1], vel = msg.data[2];
+        if (cmd === 0x90 && vel > 0) pressKey(note, true);
+        else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) releaseKey(note);
+      };
+    });
+    status.textContent = count
+      ? "🎹 Clavier MIDI connecté (" + count + " entrée(s)) — joue dessus !"
+      : "🎹 Aucun clavier MIDI détecté. Branche-le puis reclique.";
+  } catch (e) {
+    status.textContent = "❌ MIDI : " + e.message;
+  }
+});
+
+document.getElementById("progress").addEventListener("click", (e) => {
+  if (!transport.song || !transport.playing || !transport.song.duration || !audioCtx) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const beat = ((e.clientX - rect.left) / rect.width) * transport.song.duration;
+  transport.startCtxTime = audioCtx.currentTime - (beat - transport.startBeat) * spb();
+  if (transport.mode === "listen" || transport.mode === "dictation") scheduleRange(beat, Infinity);
+  if (transport.mode === "practice") {
+    for (const n of transport.notes) n.state = n.t + n.dur < beat ? "miss" : "pending";
+    score.hits = 0; score.misses = 0; score.combo = 0;
+    updateScore();
+  }
+});
+
 /* ================= Contrôles ================= */
 document.getElementById("btn-play").addEventListener("click", togglePlay);
 document.getElementById("btn-stop").addEventListener("click", () => stopTransport());
@@ -621,6 +849,7 @@ document.getElementById("tempo").addEventListener("input", (e) => {
   document.getElementById("tempo-value").textContent = e.target.value + "%";
 });
 songSelect.addEventListener("change", () => {
+  currentLesson = null;
   transport.song = currentSong();
   transport.bpm = transport.song.bpm;
 });

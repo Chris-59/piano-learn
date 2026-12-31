@@ -3,64 +3,86 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Piano Learn — Apprends le piano comme Synthesia</title>
+<title>Piano Learn — Apprends le piano</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
 <header>
-  <h1>🎹 Piano Learn</h1>
-  <p class="tagline">Apprends le piano en voyant les notes tomber sur le clavier, avec la position des doigts.</p>
+  <h1>🎹 Piano&nbsp;Learn</h1>
+  <p class="tagline">Les notes tombent, les doigts suivent, la musique avance.</p>
 </header>
 
 <main>
-  <section class="controls">
-    <div class="control-group">
-      <label for="song-select">Morceau</label>
-      <select id="song-select"></select>
-      <button id="btn-add-song" title="Ajouter un morceau personnalisé">＋ Ajouter un morceau</button>
+  <section class="toolbar">
+    <div class="tool-group">
+      <span class="tool-label">Morceau</span>
+      <div class="tool-row">
+        <select id="song-select"></select>
+        <button id="btn-lessons" title="Parcours de leçons guidées">📚 Leçons</button>
+        <button id="btn-add-song" title="Ajouter un morceau personnalisé">＋</button>
+      </div>
     </div>
 
-    <div class="control-group">
-      <label for="mode-select">Mode</label>
-      <select id="mode-select">
-        <option value="listen">🔊 Écouter (démonstration)</option>
-        <option value="practice" selected>🎯 Joue avec moi (pratique)</option>
-        <option value="dictation">🎧 Dictée : écoute puis reproduis</option>
-        <option value="free">🎹 Jeu libre</option>
-      </select>
+    <div class="tool-group">
+      <span class="tool-label">Mode</span>
+      <div class="tool-row">
+        <select id="mode-select">
+          <option value="listen">🔊 Écouter</option>
+          <option value="practice" selected>🎯 Joue avec moi</option>
+          <option value="dictation">🎧 Dictée</option>
+          <option value="free">🎹 Jeu libre</option>
+        </select>
+        <select id="hand-select" title="Main">
+          <option value="both" selected>✋✋ Deux mains</option>
+          <option value="R">👉 Droite</option>
+          <option value="L">👈 Gauche</option>
+        </select>
+        <select id="dictation-size" title="Taille de la dictée">
+          <option value="4">Dictée · 4 notes</option>
+          <option value="8" selected>Dictée · 8 notes</option>
+          <option value="all">Dictée · tout</option>
+        </select>
+      </div>
     </div>
 
-    <div class="control-group">
-      <label for="dictation-size">Dictée (nb notes)</label>
-      <select id="dictation-size">
-        <option value="4">4 notes</option>
-        <option value="8" selected>8 notes</option>
-        <option value="all">Tout le morceau</option>
-      </select>
+    <div class="tool-group">
+      <span class="tool-label">Réglages</span>
+      <div class="tool-row">
+        <label class="slider">Tempo <span id="tempo-value">100%</span>
+          <input type="range" id="tempo" min="30" max="150" value="100">
+        </label>
+        <label class="slider">Volume
+          <input type="range" id="volume" min="0" max="100" value="70">
+        </label>
+        <select id="transpose" title="Transposer (demi-tons)">
+          <option value="-6">-6</option><option value="-5">-5</option><option value="-4">-4</option>
+          <option value="-3">-3</option><option value="-2">-2</option><option value="-1">-1</option>
+          <option value="0" selected>±0</option>
+          <option value="1">+1</option><option value="2">+2</option><option value="3">+3</option>
+          <option value="4">+4</option><option value="5">+5</option><option value="6">+6</option>
+        </select>
+      </div>
+      <div class="tool-row">
+        <label class="check"><input type="checkbox" id="countin"> Count-in</label>
+        <label class="check"><input type="checkbox" id="metronome"> Métronome</label>
+        <label class="check"><input type="checkbox" id="note-names"> Noms des notes</label>
+      </div>
     </div>
 
-    <div class="control-group">
-      <label for="hand-select">Main</label>
-      <select id="hand-select">
-        <option value="both" selected>Les deux mains</option>
-        <option value="R">Main droite</option>
-        <option value="L">Main gauche</option>
-      </select>
+    <div class="tool-group">
+      <span class="tool-label">Boucle & entrées</span>
+      <div class="tool-row">
+        <button id="btn-loop-a" title="Définir le début de la boucle">⏮ A</button>
+        <button id="btn-loop-b" title="Définir la fin de la boucle">B ⏭</button>
+        <button id="btn-loop-toggle" title="Activer/désactiver la boucle">🔁 off</button>
+        <button id="btn-midi" title="Connecter un clavier MIDI USB">🎹 MIDI</button>
+      </div>
     </div>
 
-    <div class="control-group">
-      <label for="tempo">Tempo <span id="tempo-value">100%</span></label>
-      <input type="range" id="tempo" min="30" max="150" value="100">
-    </div>
-
-    <div class="control-group">
-      <label for="metronome">Métronome</label>
-      <input type="checkbox" id="metronome">
-    </div>
-
-    <div class="control-group buttons">
-      <button id="btn-play" class="primary">▶ Jouer</button>
-      <button id="btn-stop">⏹ Stop</button>
+    <div class="tool-group play-group">
+      <button id="btn-play" class="primary big">▶ Jouer</button>
+      <button id="btn-stop">⏹</button>
     </div>
   </section>
 
@@ -72,50 +94,65 @@
   </section>
 
   <section class="stage">
+    <div id="chord-display" title="Accord détecté en direct">—</div>
+    <div id="progress" title="Progression du morceau (clique pour te déplacer)">
+      <div id="progress-fill"></div>
+      <div id="loop-marker-a" class="loop-marker" hidden></div>
+      <div id="loop-marker-b" class="loop-marker" hidden></div>
+    </div>
     <canvas id="fall"></canvas>
     <div id="keyboard"></div>
-    <div id="keyboard-hint">Clavier : A W S E D F T G Y H U J K = touches blanches/noires (C4 → C5)</div>
+    <div id="keyboard-hint">Clavier : A W S E D F T G Y H U J K (C4 → C5) · Souris / tactile OK</div>
   </section>
 
-  <section id="song-editor" class="song-editor" hidden>
-    <h2>Ajouter un morceau</h2>
-    <p>Format : une note par ligne — <code>Note:durée:main</code>, durée en temps (1 = noire).
-    Exemple : <code>C4:1:R</code>, <code>F#3:0.5:L</code>. Accord : <code>C4+E4+G4:1:R</code>. Les # sont acceptés.</p>
-    <input id="new-song-name" type="text" placeholder="Nom du morceau">
-    <textarea id="new-song-notes" rows="10" placeholder="C4:1:R&#10;D4:1:R&#10;E4:2:R"></textarea>
-    <div class="buttons">
-      <button id="btn-save-song" class="primary">💾 Enregistrer le morceau</button>
-      <button id="btn-cancel-song">Annuler</button>
-    </div>
+  <section id="lessons-panel" class="panel" hidden>
+    <h2>📚 Parcours de leçons</h2>
+    <p>Des exercices progressifs, du premier Do au récital. Termine une leçon en mode « Joue avec moi » pour gagner des étoiles.</p>
+    <div id="lessons-list"></div>
   </section>
 
-  <section class="song-editor">
-    <h2>🎼 Créer une partition depuis un vrai morceau (audio)</h2>
-    <p>Importe un fichier audio (MP3, WAV, OGG…). L'application détecte la mélodie note par note
-    et génère la partition, ajoutée ensuite à la bibliothèque. Analyse des 60 premières secondes.</p>
-    <div class="control-group buttons">
+  <section class="panel">
+    <h2>🎼 Créer une partition depuis un vrai morceau</h2>
+    <div class="tool-row">
       <input type="file" id="audio-file" accept="audio/*">
-      <label for="audio-bpm">BPM estimé</label>
-      <input type="number" id="audio-bpm" value="100" min="40" max="240" style="width:80px">
-      <button id="btn-transcribe" class="primary">🎼 Transcrire en partition</button>
-      <button id="btn-mic">🎤 Enregistrer depuis le micro</button>
+      <label class="inline">BPM <input type="number" id="audio-bpm" value="100" min="40" max="240"></label>
+      <button id="btn-transcribe" class="primary">🎼 Fichier audio</button>
+      <button id="btn-mic">🎤 Micro</button>
+    </div>
+    <div class="tool-row">
+      <input type="file" id="midi-file" accept=".mid,.midi,audio/midi">
+      <button id="btn-import-midi" class="primary">🎵 Fichier MIDI</button>
     </div>
     <div id="transcribe-status"></div>
+  </section>
+
+  <section id="song-editor" class="panel" hidden>
+    <h2>Ajouter un morceau</h2>
+    <p>Format : <code>Note:durée:main</code> par ligne — ex. <code>C4:1:R</code>, accord <code>C4+E4+G4:1:R</code>, pause <code>R:2</code>, temps absolu <code>@8 C3:2:L</code>.</p>
+    <input id="new-song-name" type="text" placeholder="Nom du morceau">
+    <textarea id="new-song-notes" rows="10" placeholder="C4:1:R&#10;D4:1:R&#10;E4:2:R"></textarea>
+    <div class="tool-row">
+      <button id="btn-save-song" class="primary">💾 Enregistrer</button>
+      <button id="btn-cancel-song">Annuler</button>
+    </div>
   </section>
 
   <section class="legend">
     <span class="chip right"></span> Main droite
     <span class="chip left"></span> Main gauche
-    <span class="chip finger"></span> Chiffre = doigt à utiliser (1 = pouce … 5 = auriculaire)
+    <span class="chip finger"></span> Chiffre = doigt (1 = pouce … 5 = auriculaire)
   </section>
 </main>
 
-<footer>
-  <p>Le son est généré par ton navigateur (Web Audio). Branche un casque ou des enceintes 🎧</p>
-</footer>
+<div id="rotate-hint">📱 Tourne ton écran — Piano Learn est plus confortable en paysage</div>
+
+<footer>Son généré par le navigateur (Web Audio) · aucune installation · données locales uniquement</footer>
 
 <script src="songs.js"></script>
 <script src="transcribe.js"></script>
+<script src="midi.js"></script>
+<script src="chords.js"></script>
+<script src="lessons.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
