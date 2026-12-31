@@ -14,9 +14,9 @@ function detectPitch(frame, sr) {
   let energy = 0;
   for (let i = 0; i < N; i++) energy += frame[i] * frame[i];
   const rms = energy / N;
-  if (rms < 0.0005) return 0; // silence
-  const minLag = Math.floor(sr / 1500);
-  const maxLag = Math.min(Math.floor(sr / 55), Math.floor(N / 2) - 1);
+  if (rms < 1e-5) return 0; // silence (seuil bas : le micro peut être faible)
+  const minLag = Math.max(2, Math.floor(sr / 4200)); // couvre jusqu'à ~C8
+  const maxLag = Math.min(Math.floor(sr / 27), Math.floor(N / 2) - 1); // couvre jusqu'à ~A0 (27 Hz)
   // Algorithme YIN : fonction de différence cumulativement normalisée
   const dn = new Float32Array(maxLag + 1);
   dn[0] = 1;
@@ -31,7 +31,8 @@ function detectPitch(frame, sr) {
     dn[lag] = run > 0 ? (sum * lag) / run : 1;
   }
   // Premier minimum local sous le seuil = période fondamentale
-  const THRESH = 0.15;
+  // 0.22 : robuste au bruit de fond du micro, sans fausses notes sur le bruit blanc (dn ≈ 1)
+  const THRESH = 0.22;
   let lag = -1;
   for (let l = minLag; l <= maxLag; l++) {
     if (dn[l] < THRESH) {
@@ -169,7 +170,7 @@ function recordFromMic(onLiveNote) {
   return navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
     return new Promise((resolve, reject) => {
       const source = audioCtx.createMediaStreamSource(stream);
-      const proc = audioCtx.createScriptProcessor(2048, 1, 1);
+      const proc = audioCtx.createScriptProcessor(4096, 1, 1); // gros buffer pour capter les graves
       const mute = audioCtx.createGain();
       mute.gain.value = 0; // évite le larsen : on n'entend pas le micro
       const chunks = [];
@@ -178,9 +179,12 @@ function recordFromMic(onLiveNote) {
         chunks.push(new Float32Array(input));
         if (onLiveNote) {
           try {
+            let energy = 0;
+            for (let i = 0; i < input.length; i++) energy += input[i] * input[i];
+            const level = Math.sqrt(energy / input.length);
             const f = detectPitch(input, audioCtx.sampleRate);
             const m = f > 0 ? freqToMidi(f) : 0;
-            onLiveNote(m >= 21 && m <= 108 ? m : 0);
+            onLiveNote(m >= 21 && m <= 108 ? m : 0, level);
           } catch (err) { /* ignore */ }
         }
       };
