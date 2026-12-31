@@ -565,6 +565,55 @@ document.getElementById("btn-transcribe").addEventListener("click", async () => 
   }
 });
 
+/* ================= Transcription depuis le micro ================= */
+let micSession = null;
+
+document.getElementById("btn-mic").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-mic");
+  const status = document.getElementById("transcribe-status");
+  if (micSession) {
+    // Arrêt de l'enregistrement -> transcription
+    btn.disabled = true;
+    btn.textContent = "🎤 Enregistrement…";
+    const buf = micSession.stop();
+    micSession = null;
+    const bpm = Math.min(240, Math.max(40, parseInt(document.getElementById("audio-bpm").value, 10) || 100));
+    try {
+      status.textContent = "⏳ Transcription de l'enregistrement micro…";
+      const text = transcribeBuffer(buf, bpm, (p) => {
+        status.textContent = "⏳ Transcription… " + Math.round(p * 100) + "%";
+      });
+      const title = "Enregistrement micro " + new Date().toLocaleTimeString("fr-FR");
+      buildSong(title, "Transcription", bpm, text);
+      const custom = loadCustomSongs();
+      custom.push({ title, bpm, text });
+      localStorage.setItem("pianoLearnCustom", JSON.stringify(custom));
+      refreshSongList(title);
+      transport.song = currentSong();
+      transport.bpm = transport.song.bpm;
+      const count = text.split("\n").filter((l) => l && !l.startsWith("R:")).length;
+      status.textContent = "✅ Partition créée depuis le micro : " + count + " notes — « " + title + " ».";
+    } catch (e) {
+      status.textContent = "❌ " + e.message;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🎤 Enregistrer depuis le micro";
+    }
+    return;
+  }
+  // Démarrage de l'enregistrement
+  try {
+    status.textContent = "🎤 Enregistrement… joue ou chante la mélodie, puis reclique pour transcrire.";
+    btn.textContent = "⏹ Arrêter et transcrire";
+    micSession = await recordFromMic((midi) => {
+      if (midi > 0) status.textContent = "🎤 Note détectée en direct : " + midiToName(midi);
+    });
+  } catch (e) {
+    status.textContent = "❌ Micro inaccessible : " + e.message + " (vérifie les permissions du navigateur)";
+    btn.textContent = "🎤 Enregistrer depuis le micro";
+  }
+});
+
 /* ================= Contrôles ================= */
 document.getElementById("btn-play").addEventListener("click", togglePlay);
 document.getElementById("btn-stop").addEventListener("click", () => stopTransport());
