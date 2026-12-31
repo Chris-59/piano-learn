@@ -197,6 +197,28 @@ const transport = {
   lastClickBeat: -1,
 };
 
+// Boucle A-B (inspiré d'Orfeo) : bornes en temps (beats), null = désactivé
+let loopA = null;
+let loopB = null;
+
+function transpose() {
+  return parseInt(document.getElementById("transpose").value, 10) || 0;
+}
+
+function withTranspose(notes) {
+  const tr = transpose();
+  return tr === 0 ? notes : notes.map((n) => ({ ...n, midi: n.midi + tr }));
+}
+
+// Programme le son des notes dont le temps est dans [fromBeat, toBeat)
+function scheduleRange(fromBeat, toBeat) {
+  for (const n of transport.notes) {
+    if (n.t >= fromBeat && n.t < toBeat) {
+      playTone(n.midi, transport.startCtxTime + (n.t - transport.startBeat) * spb(), Math.max(n.dur * spb() * 0.9, 0.15));
+    }
+  }
+}
+
 function spb() {
   return 60 / transport.bpm * (100 / transport.tempoPct);
 }
@@ -223,23 +245,23 @@ function startTransport() {
   transport.tempoPct = parseInt(document.getElementById("tempo").value, 10);
   transport.metronome = document.getElementById("metronome").checked;
   transport.startCtxTime = audioCtx.currentTime + 0.1;
-  transport.startBeat = 0;
+  // Count-in : 4 temps de métronome avant le début du morceau
+  transport.startBeat = document.getElementById("countin").checked ? -4 : 0;
   transport.lastClickBeat = -1;
+  const baseNotes = withTranspose(filteredNotes());
   if (transport.mode === "dictation") {
     transport.phase = "listen";
-    transport.seq = filteredNotes().slice(0, dictationCount());
+    transport.seq = baseNotes.slice(0, dictationCount());
     transport.dictIdx = 0;
     transport.notes = transport.seq.map((n) => ({ ...n, state: "pending" }));
   } else {
     transport.phase = null;
     transport.seq = [];
-    transport.notes = filteredNotes().map((n) => ({ ...n, state: "pending" }));
+    transport.notes = baseNotes.map((n) => ({ ...n, state: "pending" }));
   }
   // En écoute et en dictée, l'application joue elle-même les notes
   if (transport.mode === "listen" || transport.mode === "dictation") {
-    for (const n of transport.notes) {
-      playTone(n.midi, transport.startCtxTime + n.t * spb(), Math.max(n.dur * spb() * 0.9, 0.15));
-    }
+    scheduleRange(transport.startBeat, Infinity);
   }
   score.hits = 0; score.misses = 0; score.combo = 0;
   updateScore();
@@ -379,13 +401,29 @@ function draw() {
   ctx.fillStyle = "rgba(255,255,255,0.25)";
   ctx.fillRect(0, h - 2, w, 2);
 
-  if (!transport.playing || !transport.song) {
-    if (transport.playing) return;
-    return;
-  }
-
   const cur = currentBeat();
   const s = spb() * PX_PER_SEC; // pixels par temps
+
+  // Nom d'accord en direct (notes enfoncées + notes en cours de lecture)
+  const activeMidis = new Set(heldKeys);
+  if (transport.playing && transport.mode === "listen") {
+    for (const n of transport.notes) {
+      if (cur >= n.t && cur <= n.t + n.dur) activeMidis.add(n.midi);
+    }
+  }
+  document.getElementById("chord-display").textContent = detectChord([...activeMidis]) || "—";
+
+  if (!transport.playing || !transport.song) return;
+
+  // Boucle A-B : retour au point A quand on dépasse B
+  if (transport.playing && loopA !== null && loopB !== null && cur > loopB) {
+    transport.startCtxTime = audioCtx.currentTime - (loopA - transport.startBeat) * spb();
+    if (transport.mode === "listen" || transport.mode === "dictation") scheduleRange(loopA, loopB + 0.001);
+    if (transport.mode === "practice") {
+      for (const n of transport.notes) if (n.t >= loopA && n.t <= loopB) n.state = "pending";
+    }
+    transport.lastClickBeat = -1;
+  }
 
   // Dictée : fin de la phase d'écoute -> début de la reproduction
   if (transport.mode === "dictation" && transport.phase === "listen" && transport.seq.length) {
@@ -611,6 +649,51 @@ document.getElementById("btn-mic").addEventListener("click", async () => {
   } catch (e) {
     status.textContent = "❌ Micro inaccessible : " + e.message + " (vérifie les permissions du navigateur)";
     btn.textContent = "🎤 Enregistrer depuis le micro";
+  }
+});
+
+/* ================= Boucle A-B ================= */
+function loopButtonLabel() {
+  const btn = document.getElementById("btn-loop-toggle");
+  btn.textContent = loopA !== null && loopB !== null ? "🔁 Boucle : on" : "🔁 Boucle : off";
+}
+document.getElementById("btn-loop-a").addEventListener("click", () => {
+  loopA = transport.playing ? currentBeat() : 0;
+  if (loopB !== null && loopB <= loopA) loopB = null;
+  loopButtonLabel();
+});
+document.getElementById("btn-loop-b").addEventListener("click", () => {
+  loopB = transport.playing ? currentBeat() : (transport.song ? transport.song.duration : 0);
+  if (loopA !== null && loopB <= loopA) loopA = Math.max(0, loopB - 4);
+  loopButtonLabel();
+});
+document.getElementById("btn-loop-toggle").addEventListener("click", () => {
+  if (loopA !== null && loopB !== null) { loopA = null; loopB = null; }
+  else if (transport.song) { loopA = 0; loopB = transport.song.duration; }
+  loopButtonLabel();
+});
+
+/* ================= Import de fichier MIDI ================= */
+document.getElementById("btn-import-midi").addEventListener("click", async () => {
+  const status = document.getElementById("transcribe-status");
+  const file = document.getElementById("midi-file").files[0];
+  if (!file) return alert("Choisis d'abord un fichier .mid / .midi.");
+  try {
+    status.textContent = "⏳ Lecture du fichier MIDI…";
+    const parsed = parseMidiFile(await file.arrayBuffer());
+    if (!parsed.notes.length) throw new Error("Aucune note trouvée dans ce fichier.");
+    const text = midiNotesToSongText(parsed.notes);
+    const title = file.name.replace(/\.[^.]+$/, "") + " (MIDI)";
+    buildSong(title, "MIDI", parsed.bpm, text); // valide
+    const custom = loadCustomSongs();
+    custom.push({ title, bpm: parsed.bpm, text });
+    localStorage.setItem("pianoLearnCustom", JSON.stringify(custom));
+    refreshSongList(title);
+    transport.song = currentSong();
+    transport.bpm = transport.song.bpm;
+    status.textContent = "✅ " + parsed.notes.length + " notes importées — « " + title + " » ajouté à la bibliothèque.";
+  } catch (e) {
+    status.textContent = "❌ " + e.message;
   }
 });
 

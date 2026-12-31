@@ -54,6 +54,28 @@
     </div>
 
     <div class="control-group">
+      <label for="transpose">Transposer (demi-tons)</label>
+      <select id="transpose">
+        <option value="-6">-6</option><option value="-5">-5</option><option value="-4">-4</option>
+        <option value="-3">-3</option><option value="-2">-2</option><option value="-1">-1</option>
+        <option value="0" selected>0</option>
+        <option value="1">+1</option><option value="2">+2</option><option value="3">+3</option>
+        <option value="4">+4</option><option value="5">+5</option><option value="6">+6</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label for="countin">Count-in (4 temps)</label>
+      <input type="checkbox" id="countin">
+    </div>
+
+    <div class="control-group buttons">
+      <button id="btn-loop-a" title="Définir le début de la boucle">⏮ A</button>
+      <button id="btn-loop-b" title="Définir la fin de la boucle">B ⏭</button>
+      <button id="btn-loop-toggle" title="Activer/désactiver la boucle A-B">🔁 Boucle : off</button>
+    </div>
+
+    <div class="control-group">
       <label for="metronome">Métronome</label>
       <input type="checkbox" id="metronome">
     </div>
@@ -72,6 +94,7 @@
   </section>
 
   <section class="stage">
+    <div id="chord-display" title="Accord détecté en direct">—</div>
     <canvas id="fall"></canvas>
     <div id="keyboard"></div>
     <div id="keyboard-hint">Clavier : A W S E D F T G Y H U J K = touches blanches/noires (C4 → C5)</div>
@@ -100,6 +123,10 @@
       <button id="btn-transcribe" class="primary">🎼 Transcrire en partition</button>
       <button id="btn-mic">🎤 Enregistrer depuis le micro</button>
     </div>
+    <div class="control-group buttons">
+      <input type="file" id="midi-file" accept=".mid,.midi,audio/midi">
+      <button id="btn-import-midi" class="primary">🎵 Importer un fichier MIDI</button>
+    </div>
     <div id="transcribe-status"></div>
   </section>
 
@@ -116,6 +143,8 @@
 
 <script src="songs.js"></script>
 <script src="transcribe.js"></script>
+<script src="midi.js"></script>
+<script src="chords.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
