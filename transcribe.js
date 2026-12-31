@@ -163,17 +163,38 @@ function transcribeBuffer(audioBuf, bpm, onProgress) {
 
 /* ================= Capture micro ================= */
 
-// Enregistre depuis le micro. Retourne une promesse résolue avec l'AudioBuffer capturé.
-// onLiveNote(midi) est appelé à chaque frame avec la note détectée en direct (0 = silence).
+// Enregistre depuis le micro. Résout une session dont stop() renvoie une promesse
+// de l'AudioBuffer capturé (MediaRecorder en priorité, ScriptProcessor en secours).
+// onLiveNote(midi, niveau) est appelé à chaque frame pour l'affichage en direct.
 function recordFromMic(onLiveNote) {
   ensureAudio();
-  return navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-    return new Promise((resolve, reject) => {
+  // Contraintes "musique" : sans AGC/NS/echo, sinon iOS/Android écrasent la hauteur
+  const constraints = {
+    audio: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      channelCount: 1,
+    },
+    video: false,
+  };
+  return navigator.mediaDevices.getUserMedia(constraints).then((stream) => {
+    return new Promise((resolve) => {
+      // Capture fiable : MediaRecorder (fiable sur Safari iOS) + ScriptProcessor pour le live
+      let recorder = null;
+      const recChunks = [];
+      try {
+        recorder = new MediaRecorder(stream);
+        recorder.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
+        recorder.start(250);
+      } catch (e) { recorder = null; }
+
       const source = audioCtx.createMediaStreamSource(stream);
       const proc = audioCtx.createScriptProcessor(4096, 1, 1); // gros buffer pour capter les graves
       const mute = audioCtx.createGain();
       mute.gain.value = 0; // évite le larsen : on n'entend pas le micro
       const chunks = [];
+      let maxLevel = 0;
       proc.onaudioprocess = (e) => {
         const input = e.inputBuffer.getChannelData(0);
         chunks.push(new Float32Array(input));
@@ -182,6 +203,7 @@ function recordFromMic(onLiveNote) {
             let energy = 0;
             for (let i = 0; i < input.length; i++) energy += input[i] * input[i];
             const level = Math.sqrt(energy / input.length);
+            if (level > maxLevel) maxLevel = level;
             const f = detectPitch(input, audioCtx.sampleRate);
             const m = f > 0 ? freqToMidi(f) : 0;
             onLiveNote(m >= 21 && m <= 108 ? m : 0, level);
@@ -193,6 +215,7 @@ function recordFromMic(onLiveNote) {
       mute.connect(audioCtx.destination);
 
       resolve({
+        maxLevel: () => maxLevel,
         stop() {
           try { proc.disconnect(); source.disconnect(); mute.disconnect(); } catch (err) { /* ignore */ }
           stream.getTracks().forEach((t) => t.stop());
@@ -200,9 +223,28 @@ function recordFromMic(onLiveNote) {
           const data = new Float32Array(total);
           let off = 0;
           for (const c of chunks) { data.set(c, off); off += c.length; }
-          const buf = audioCtx.createBuffer(1, Math.max(total, 1), audioCtx.sampleRate);
-          if (total > 0) buf.getChannelData(0).set(data);
-          return buf;
+          const spBuffer = audioCtx.createBuffer(1, Math.max(total, 1), audioCtx.sampleRate);
+          if (total > 0) spBuffer.getChannelData(0).set(data);
+
+          return new Promise((resolveStop) => {
+            if (recorder && recorder.state !== "inactive") {
+              const timer = setTimeout(() => resolveStop(spBuffer), 4000); // sécurité
+              recorder.onstop = async () => {
+                clearTimeout(timer);
+                try {
+                  const blob = new Blob(recChunks, { type: recorder.mimeType || "audio/webm" });
+                  if (blob.size > 2000) {
+                    resolveStop(await audioCtx.decodeAudioData(await blob.arrayBuffer()));
+                    return;
+                  }
+                } catch (e) { /* repli sur ScriptProcessor */ }
+                resolveStop(spBuffer);
+              };
+              recorder.stop();
+            } else {
+              resolveStop(spBuffer);
+            }
+          });
         },
       });
     });

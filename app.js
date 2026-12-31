@@ -507,9 +507,16 @@ function draw() {
     const color = n.hand === "L" ? "#ff9f43" : "#5b8cff";
     const dim = n.state === "hit" ? 0.35 : n.state === "miss" ? 0.2 : 1;
     ctx.globalAlpha = dim;
-    ctx.fillStyle = color;
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+    const grad = ctx.createLinearGradient(0, yTop, 0, yBottom);
+    grad.addColorStop(0, shade(color, 0.35));
+    grad.addColorStop(1, color);
+    ctx.fillStyle = grad;
     roundRect(ctx, r.x + 1.5, yTop, r.w - 3, Math.max(yBottom - yTop, 6), 4);
     ctx.fill();
+    ctx.restore();
     ctx.globalAlpha = 1;
     // doigt
     ctx.fillStyle = "#0f1220";
@@ -535,6 +542,14 @@ function draw() {
   }
 
   if (transport.mode === "practice") updatePractice();
+}
+
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, (n >> 16) + 255 * amt);
+  const g = Math.min(255, ((n >> 8) & 255) + 255 * amt);
+  const b = Math.min(255, (n & 255) + 255 * amt);
+  return "rgb(" + (r | 0) + "," + (g | 0) + "," + (b | 0) + ")";
 }
 
 function roundRect(c, x, y, w, h, r) {
@@ -649,7 +664,8 @@ document.getElementById("btn-mic").addEventListener("click", async () => {
     // Arrêt de l'enregistrement -> transcription
     btn.disabled = true;
     btn.textContent = "🎤 Enregistrement…";
-    const buf = micSession.stop();
+    const buf = await micSession.stop();
+    const maxLevel = micSession.maxLevel();
     micSession = null;
     const bpm = Math.min(240, Math.max(40, parseInt(document.getElementById("audio-bpm").value, 10) || 100));
     try {
@@ -666,7 +682,7 @@ document.getElementById("btn-mic").addEventListener("click", async () => {
       transport.song = currentSong();
       transport.bpm = transport.song.bpm;
       const count = text.split("\n").filter((l) => l && !l.startsWith("R:")).length;
-      status.textContent = "✅ Partition créée depuis le micro : " + count + " notes — « " + title + " ».";
+      status.textContent = "✅ Partition créée depuis le micro : " + count + " notes — « " + title + " » (niveau max capté : " + maxLevel.toFixed(4) + ")";
     } catch (e) {
       status.textContent = "❌ " + e.message;
     } finally {
