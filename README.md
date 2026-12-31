@@ -9,7 +9,7 @@ clavier virtuel avec la position des doigts (1 = pouce … 5 = auriculaire).
 - Modes : 🔊 Écouter, 🎯 Joue avec moi (score, combo, précision), 🎧 Dictée (écoute puis reproduis), 🎹 Jeu libre
 - Bibliothèque de morceaux du domaine public (Au clair de la lune, Ode à la joie 2 mains, Menuet de Bach…)
 - Ajout de morceaux personnalisés (format `Note:durée:main`, accords `C4+E4+G4:1:R`, pauses `R:2`)
-- 🎼 **Transcription audio → partition** : importer un MP3/WAV, la mélodie est détectée (YIN) et convertie en partition jouable
+- 🎼 **Transcription audio → partition** : importer un MP3/WAV **ou enregistrer depuis le micro** (ordinateur/téléphone), la mélodie est détectée en direct (YIN, note affichée en live) puis convertie en partition jouable
 - Son de piano synthétisé (Web Audio), métronome, tempo réglable, jeu souris/tactile/clavier (A W S E D F T G Y H U J K)
 
 ## Utilisation

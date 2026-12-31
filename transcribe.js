@@ -122,6 +122,12 @@ async function transcribeAudioFile(file, bpm, onProgress) {
   onProgress && onProgress(0);
   const rawBuf = await file.arrayBuffer();
   const audioBuf = await audioCtx.decodeAudioData(rawBuf);
+  return transcribeBuffer(audioBuf, bpm, onProgress);
+}
+
+// Transcrit n'importe quel AudioBuffer (fichier décodé ou capture micro)
+function transcribeBuffer(audioBuf, bpm, onProgress) {
+  onProgress && onProgress(0);
 
   // Mixdown mono, limité aux 60 premières secondes
   const MAX_SEC = 60;
@@ -152,4 +158,49 @@ async function transcribeAudioFile(file, bpm, onProgress) {
   const segments = extractSegments(data, targetSr, onProgress);
   if (!segments.length) throw new Error("Aucune note détectée (audio trop faible ou non mélodique).");
   return segmentsToSongText(segments, bpm);
+}
+
+/* ================= Capture micro ================= */
+
+// Enregistre depuis le micro. Retourne une promesse résolue avec l'AudioBuffer capturé.
+// onLiveNote(midi) est appelé à chaque frame avec la note détectée en direct (0 = silence).
+function recordFromMic(onLiveNote) {
+  ensureAudio();
+  return navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+    return new Promise((resolve, reject) => {
+      const source = audioCtx.createMediaStreamSource(stream);
+      const proc = audioCtx.createScriptProcessor(2048, 1, 1);
+      const mute = audioCtx.createGain();
+      mute.gain.value = 0; // évite le larsen : on n'entend pas le micro
+      const chunks = [];
+      proc.onaudioprocess = (e) => {
+        const input = e.inputBuffer.getChannelData(0);
+        chunks.push(new Float32Array(input));
+        if (onLiveNote) {
+          try {
+            const f = detectPitch(input, audioCtx.sampleRate);
+            const m = f > 0 ? freqToMidi(f) : 0;
+            onLiveNote(m >= 21 && m <= 108 ? m : 0);
+          } catch (err) { /* ignore */ }
+        }
+      };
+      source.connect(proc);
+      proc.connect(mute);
+      mute.connect(audioCtx.destination);
+
+      resolve({
+        stop() {
+          try { proc.disconnect(); source.disconnect(); mute.disconnect(); } catch (err) { /* ignore */ }
+          stream.getTracks().forEach((t) => t.stop());
+          const total = chunks.reduce((a, c) => a + c.length, 0);
+          const data = new Float32Array(total);
+          let off = 0;
+          for (const c of chunks) { data.set(c, off); off += c.length; }
+          const buf = audioCtx.createBuffer(1, Math.max(total, 1), audioCtx.sampleRate);
+          if (total > 0) buf.getChannelData(0).set(data);
+          return buf;
+        },
+      });
+    });
+  });
 }
