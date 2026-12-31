@@ -679,8 +679,11 @@ document.getElementById("btn-mic").addEventListener("click", async () => {
   try {
     status.textContent = "🎤 Enregistrement… joue ou chante la mélodie, puis reclique pour transcrire.";
     btn.textContent = "⏹ Arrêter et transcrire";
-    micSession = await recordFromMic((midi) => {
-      if (midi > 0) status.textContent = "🎤 Note détectée en direct : " + midiToName(midi);
+    micSession = await recordFromMic((midi, level) => {
+      const bars = Math.min(10, Math.round(level * 300));
+      const meter = "▮".repeat(bars) + "▯".repeat(10 - bars);
+      if (midi > 0) status.textContent = "🎤 " + meter + " Note : " + midiToName(midi);
+      else status.textContent = "🎤 " + meter + " (attente de note…)";
     });
   } catch (e) {
     status.textContent = "❌ Micro inaccessible : " + e.message + " (vérifie les permissions du navigateur)";
