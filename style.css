@@ -1,0 +1,171 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: #0f1220;
+  color: #e8eaf6;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+header {
+  text-align: center;
+  padding: 18px 12px 8px;
+}
+header h1 { font-size: 1.7rem; }
+.tagline { color: #9aa3c0; margin-top: 4px; font-size: 0.95rem; }
+
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 16px 20px;
+  gap: 12px;
+  max-width: 1100px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-end;
+  background: #1a1e33;
+  border: 1px solid #2a2f4d;
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+.control-group { display: flex; flex-direction: column; gap: 5px; }
+.control-group label { font-size: 0.78rem; color: #9aa3c0; text-transform: uppercase; letter-spacing: 0.04em; }
+.control-group.buttons { flex-direction: row; gap: 8px; }
+
+select, input[type="text"], textarea {
+  background: #0f1220;
+  color: #e8eaf6;
+  border: 1px solid #2a2f4d;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.95rem;
+  font-family: inherit;
+}
+select:focus, input:focus, textarea:focus { outline: 2px solid #5b8cff; }
+textarea { width: 100%; font-family: ui-monospace, monospace; }
+
+button {
+  background: #2a2f4d;
+  color: #e8eaf6;
+  border: 1px solid #3a4066;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+button:hover { background: #353c63; }
+button.primary { background: #3b6ef5; border-color: #3b6ef5; }
+button.primary:hover { background: #4d7cff; }
+button.playing { background: #d64545; border-color: #d64545; }
+
+input[type="range"] { accent-color: #3b6ef5; width: 140px; }
+input[type="checkbox"] { width: 18px; height: 18px; accent-color: #3b6ef5; }
+
+.score-bar {
+  display: flex;
+  gap: 26px;
+  background: #14301c;
+  border: 1px solid #2c5a38;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.stage {
+  position: relative;
+  background: #171a2c;
+  border: 1px solid #2a2f4d;
+  border-radius: 12px;
+  overflow: hidden;
+}
+#fall {
+  display: block;
+  width: 100%;
+  height: 340px;
+  background: linear-gradient(#10132a 0%, #1d2140 100%);
+}
+#keyboard {
+  position: relative;
+  height: 170px;
+  user-select: none;
+  touch-action: none;
+}
+.key {
+  position: absolute;
+  border-radius: 0 0 5px 5px;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 5px;
+  font-size: 0.62rem;
+  color: #667;
+}
+.key.white {
+  background: linear-gradient(#fdfdfd, #e8e8ee);
+  border: 1px solid #b9b9c9;
+  z-index: 1;
+}
+.key.black {
+  background: linear-gradient(#3a3a44, #14141c);
+  border: 1px solid #000;
+  z-index: 2;
+  color: #99a;
+}
+.key .finger-label { font-weight: 700; font-size: 0.72rem; }
+.key.white .finger-label { color: #7a86b8; }
+.key.black .finger-label { color: #aab4e8; }
+.key.active, .key.pressed {
+  background: linear-gradient(#8fb4ff, #5b8cff) !important;
+  color: #fff !important;
+}
+.key.hit-flash { background: linear-gradient(#7deda4, #3ecf6e) !important; }
+.key.miss-flash { background: linear-gradient(#ff9a9a, #e05252) !important; }
+
+#keyboard-hint {
+  padding: 6px 10px;
+  font-size: 0.75rem;
+  color: #6d7494;
+  border-top: 1px solid #2a2f4d;
+  text-align: center;
+}
+
+.song-editor {
+  background: #1a1e33;
+  border: 1px solid #2a2f4d;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.song-editor h2 { font-size: 1.1rem; }
+.song-editor p { font-size: 0.85rem; color: #9aa3c0; }
+.song-editor code { background: #0f1220; padding: 1px 5px; border-radius: 4px; }
+#new-song-name { max-width: 320px; }
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: #9aa3c0;
+  flex-wrap: wrap;
+}
+.chip { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
+.chip.right { background: #5b8cff; }
+.chip.left { background: #ff9f43; }
+.chip.finger { background: #e8eaf6; }
+
+footer { text-align: center; padding: 10px; color: #6d7494; font-size: 0.8rem; }

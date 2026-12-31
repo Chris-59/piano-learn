@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Piano Learn — Apprends le piano comme Synthesia</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>🎹 Piano Learn</h1>
+  <p class="tagline">Apprends le piano en voyant les notes tomber sur le clavier, avec la position des doigts.</p>
+</header>
+
+<main>
+  <section class="controls">
+    <div class="control-group">
+      <label for="song-select">Morceau</label>
+      <select id="song-select"></select>
+      <button id="btn-add-song" title="Ajouter un morceau personnalisé">＋ Ajouter un morceau</button>
+    </div>
+
+    <div class="control-group">
+      <label for="mode-select">Mode</label>
+      <select id="mode-select">
+        <option value="listen">🔊 Écouter (démonstration)</option>
+        <option value="practice" selected>🎯 Joue avec moi (pratique)</option>
+        <option value="dictation">🎧 Dictée : écoute puis reproduis</option>
+        <option value="free">🎹 Jeu libre</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label for="dictation-size">Dictée (nb notes)</label>
+      <select id="dictation-size">
+        <option value="4">4 notes</option>
+        <option value="8" selected>8 notes</option>
+        <option value="all">Tout le morceau</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label for="hand-select">Main</label>
+      <select id="hand-select">
+        <option value="both" selected>Les deux mains</option>
+        <option value="R">Main droite</option>
+        <option value="L">Main gauche</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label for="tempo">Tempo <span id="tempo-value">100%</span></label>
+      <input type="range" id="tempo" min="30" max="150" value="100">
+    </div>
+
+    <div class="control-group">
+      <label for="metronome">Métronome</label>
+      <input type="checkbox" id="metronome">
+    </div>
+
+    <div class="control-group buttons">
+      <button id="btn-play" class="primary">▶ Jouer</button>
+      <button id="btn-stop">⏹ Stop</button>
+    </div>
+  </section>
+
+  <section class="score-bar" id="score-bar" hidden>
+    <div>✅ <span id="score-hits">0</span></div>
+    <div>❌ <span id="score-misses">0</span></div>
+    <div>🔥 Combo <span id="score-combo">0</span></div>
+    <div>Précision <span id="score-accuracy">100%</span></div>
+  </section>
+
+  <section class="stage">
+    <canvas id="fall"></canvas>
+    <div id="keyboard"></div>
+    <div id="keyboard-hint">Clavier : A W S E D F T G Y H U J K = touches blanches/noires (C4 → C5)</div>
+  </section>
+
+  <section id="song-editor" class="song-editor" hidden>
+    <h2>Ajouter un morceau</h2>
+    <p>Format : une note par ligne — <code>Note:durée:main</code>, durée en temps (1 = noire).
+    Exemple : <code>C4:1:R</code>, <code>F#3:0.5:L</code>. Accord : <code>C4+E4+G4:1:R</code>. Les # sont acceptés.</p>
+    <input id="new-song-name" type="text" placeholder="Nom du morceau">
+    <textarea id="new-song-notes" rows="10" placeholder="C4:1:R&#10;D4:1:R&#10;E4:2:R"></textarea>
+    <div class="buttons">
+      <button id="btn-save-song" class="primary">💾 Enregistrer le morceau</button>
+      <button id="btn-cancel-song">Annuler</button>
+    </div>
+  </section>
+
+  <section class="song-editor">
+    <h2>🎼 Créer une partition depuis un vrai morceau (audio)</h2>
+    <p>Importe un fichier audio (MP3, WAV, OGG…). L'application détecte la mélodie note par note
+    et génère la partition, ajoutée ensuite à la bibliothèque. Analyse des 60 premières secondes.</p>
+    <div class="control-group buttons">
+      <input type="file" id="audio-file" accept="audio/*">
+      <label for="audio-bpm">BPM estimé</label>
+      <input type="number" id="audio-bpm" value="100" min="40" max="240" style="width:80px">
+      <button id="btn-transcribe" class="primary">🎼 Transcrire en partition</button>
+    </div>
+    <div id="transcribe-status"></div>
+  </section>
+
+  <section class="legend">
+    <span class="chip right"></span> Main droite
+    <span class="chip left"></span> Main gauche
+    <span class="chip finger"></span> Chiffre = doigt à utiliser (1 = pouce … 5 = auriculaire)
+  </section>
+</main>
+
+<footer>
+  <p>Le son est généré par ton navigateur (Web Audio). Branche un casque ou des enceintes 🎧</p>
+</footer>
+
+<script src="songs.js"></script>
+<script src="transcribe.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
