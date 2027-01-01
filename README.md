@@ -1,20 +1,40 @@
-# 🎹 Piano Learn
+# Piano Learn
 
-Application web d'apprentissage du piano, inspirée de Synthesia : les notes tombent sur un
-clavier virtuel avec la position des doigts (1 = pouce … 5 = auriculaire).
+Apprendre le piano dans le navigateur : https://chris-59.github.io/piano-learn/
 
-## Fonctionnalités
+## Ce que fait l'application
 
-- Notes qui tombent façon Synthesia + doigt indiqué sur chaque note et sur la touche visée
-- Modes : 🔊 Écouter, 🎯 Joue avec moi (score, combo, précision), 🎧 Dictée (écoute puis reproduis), 🎹 Jeu libre
-- Bibliothèque de morceaux du domaine public (Au clair de la lune, Ode à la joie 2 mains, Menuet de Bach…)
-- Ajout de morceaux personnalisés (format `Note:durée:main`, accords `C4+E4+G4:1:R`, pauses `R:2`)
-- 🎼 **Transcription audio → partition** : importer un MP3/WAV **ou enregistrer depuis le micro** (ordinateur/téléphone), la mélodie est détectée en direct (YIN, note affichée en live) puis convertie en partition jouable
-- Son de piano synthétisé (Web Audio), métronome, tempo réglable, jeu souris/tactile/clavier (A W S E D F T G Y H U J K)
+- **Morceaux** : 16 pièces du domaine public, à deux mains, en quatre niveaux, avec doigtés
+- **Partition et notes qui descendent**, ensemble ou séparément
+- **Quatre façons de travailler** : Écouter, Pas à pas (le morceau attend la bonne note), En rythme (précision du jeu), À l'oreille (dictée)
+- Main gauche, main droite ou les deux ; l'autre main peut être jouée par l'application
+- Tempo de 30 à 150 %, répétition d'un passage, métronome, décompte, transposition
+- **Parcours** de 20 leçons avec étoiles, **Lecture** de notes sur la portée, **Jeu libre** avec nom des accords et enregistrement
+- **Ajouter** un morceau : fichier MIDI, fichier audio, micro ou saisie des notes
+- Joue avec un clavier MIDI, un piano acoustique (par le micro), l'écran tactile, la souris ou le clavier de l'ordinateur
+- S'installe comme une application et fonctionne hors ligne
 
-## Utilisation
+Raccourcis : `Espace` lecture ou pause, `←` `→` mesure précédente ou suivante, `↑` `↓` octave du clavier de l'ordinateur, `Échap` retour.
 
-Ouvrir `index.html` dans un navigateur, ou activer GitHub Pages (Settings → Pages → branche
-concernée, dossier racine) pour obtenir une URL publique.
+## Fichiers
 
-Aucune dépendance, aucun build : `index.html`, `style.css`, `app.js`, `songs.js`, `transcribe.js`.
+Aucune dépendance, aucune étape de construction.
+
+| Fichier | Rôle |
+| --- | --- |
+| `songs.js`, `lessons.js` | morceaux et leçons |
+| `fingering.js` | calcul des doigtés |
+| `staff.js` | gravure de la partition |
+| `player.js` | horloge, jugement du jeu, clavier, dessin |
+| `app.js` | pages, réglages, navigation |
+| `audio.js` | son du piano, écoute au micro |
+| `midi.js`, `transcribe.js`, `chords.js` | import MIDI, transcription, accords |
+| `sw.js`, `manifest.webmanifest` | installation et mode hors ligne |
+
+Après une modification, augmenter `?v=3` dans `index.html` et `sw.js`, ainsi que le nom du cache dans `sw.js`.
+
+## Crédits
+
+- Son : Salamander Grand Piano V3, Alexander Holm, CC BY 3.0 (échantillons raccourcis et convertis)
+- Police musicale : Bravura, Steinberg, SIL Open Font License
+- Polices : Figtree et Old Standard TT, SIL Open Font License

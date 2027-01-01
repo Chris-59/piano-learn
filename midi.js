@@ -40,6 +40,7 @@ function parseMidiFile(arrayBuffer) {
           const us = (data.getUint8(p) << 16) | (data.getUint8(p + 1) << 8) | data.getUint8(p + 2);
           allEvents.push({ tick, tempo: 60000000 / us });
         }
+        if (meta === 0x58 && mlen >= 2) allEvents.push({ tick, sig: [data.getUint8(p), 1 << data.getUint8(p + 1)] });
         p += mlen;
         if (meta === 0x2f) break;
       } else if (status === 0xf0 || status === 0xf7) {
@@ -51,7 +52,7 @@ function parseMidiFile(arrayBuffer) {
           const note = data.getUint8(p);
           const vel = data.getUint8(p + 1);
           p += 2;
-          allEvents.push({ tick, type, note, vel, ch });
+          allEvents.push({ tick, type, note, vel, ch, track: t });
         } else {
           p += type === 0xc0 || type === 0xd0 ? 1 : 2;
         }
@@ -59,45 +60,49 @@ function parseMidiFile(arrayBuffer) {
     }
   }
 
-  // Appairage note-on / note-off
+  // Appairage note-on / note-off (la percussion, canal 10, est ignorée)
   const open = new Map();
   const rawNotes = [];
+  allEvents.sort((a, b) => a.tick - b.tick || (a.type === 0x80 ? 0 : 1) - (b.type === 0x80 ? 0 : 1));
   for (const e of allEvents) {
+    if (!e.type || e.ch === 9) continue;
+    const key = e.track * 4096 + e.ch * 128 + e.note;
     if (e.type === 0x90 && e.vel > 0) {
-      const key = e.ch * 128 + e.note;
       if (!open.has(key)) open.set(key, []);
       open.get(key).push(e.tick);
-    } else if (e.type === 0x80 || (e.type === 0x90 && e.vel === 0)) {
-      const key = e.ch * 128 + e.note;
-      if (open.has(key) && open.get(key).length) {
-        const start = open.get(key).shift();
-        rawNotes.push({ start, dur: Math.max(e.tick - start, 1), midi: e.note });
-      }
+    } else if (open.has(key) && open.get(key).length) {
+      const start = open.get(key).shift();
+      rawNotes.push({ start, dur: Math.max(e.tick - start, 1), midi: e.note, voice: e.track * 16 + e.ch });
     }
   }
 
-  const tempos = allEvents.filter((e) => e.tempo).sort((a, b) => a.tick - b.tick);
-  const bpm = tempos.length ? Math.round(tempos[0].tempo) : 120;
+  const tempo = allEvents.find((e) => e.tempo);
+  const meter = allEvents.find((e) => e.sig);
 
-  const notes = rawNotes.map((n) => ({
-    t: n.start / division,
-    midi: n.midi,
-    dur: n.dur / division,
-    hand: n.midi >= 60 ? "R" : "L", // répartition automatique des mains
+  // Deux pistes = deux mains ; sinon on partage autour du Do central
+  const voices = new Map();
+  for (const n of rawNotes) {
+    const v = voices.get(n.voice) || { sum: 0, n: 0 };
+    v.sum += n.midi; v.n++; voices.set(n.voice, v);
+  }
+  let right = null;
+  if (voices.size === 2) {
+    const [a, b] = [...voices].map(([id, v]) => [id, v.sum / v.n]);
+    if (Math.abs(a[1] - b[1]) > 3) right = a[1] > b[1] ? a[0] : b[0];
+  }
+  const notes = rawNotes.filter((n) => n.midi >= 21 && n.midi <= 108).map((n) => ({
+    t: n.start / division, midi: n.midi, dur: n.dur / division,
+    hand: (right === null ? n.midi >= 60 : n.voice === right) ? "R" : "L",
   }));
-  notes.sort((a, b) => a.t - b.t);
-  return { bpm, notes };
+  notes.sort((a, b) => a.t - b.t || a.midi - b.midi);
+  // On retire le silence du début, sans casser les mesures
+  const sig = meter ? meter.sig : [4, 4], bar = (sig[0] * 4) / sig[1];
+  const skip = notes.length ? Math.floor(notes[0].t / bar) * bar : 0;
+  notes.forEach((n) => { n.t -= skip; });
+  return { bpm: tempo ? Math.round(tempo.tempo) : 120, sig, notes };
 }
 
-// Convertit des notes en texte de partition (avec pauses R: entre les notes)
-function midiNotesToSongText(notes) {
-  const lines = [];
-  let prevEnd = 0;
-  for (const n of notes) {
-    const gap = n.t - prevEnd;
-    if (gap > 0.02) lines.push("R:" + gap.toFixed(2));
-    lines.push(midiToName(n.midi) + ":" + Math.max(n.dur, 0.05).toFixed(2) + ":" + n.hand);
-    prevEnd = n.t + n.dur;
-  }
-  return lines.join("\n");
+// Notes -> texte de partition. Les temps absolus conservent les accords et les deux mains.
+function notesToText(notes) {
+  return notes.map((n) => "@" + +n.t.toFixed(3) + " " + midiToName(n.midi) + ":" + +Math.max(n.dur, 0.1).toFixed(3) + ":" + n.hand).join("\n");
 }

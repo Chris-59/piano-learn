@@ -57,7 +57,7 @@ function freqToMidi(f) {
 }
 
 // Retourne une liste de segments {midi, startSec, durSec}
-function extractSegments(data, sr, onProgress) {
+async function extractSegments(data, sr, onProgress) {
   const W = 1024;
   const HOP = 256;
   const nFrames = Math.floor((data.length - W) / HOP);
@@ -71,7 +71,10 @@ function extractSegments(data, sr, onProgress) {
       if (midi < 21 || midi > 108) midi = 0;
     }
     pitches[f] = midi;
-    if (f % 50 === 0 && onProgress) onProgress(f / nFrames);
+    if (f % 40 === 0) { // laisse l'écran se rafraîchir
+      if (onProgress) onProgress(f / nFrames);
+      await new Promise((r) => setTimeout(r));
+    }
   }
 
   // Segmentation : une note = hauteur stable pendant >= MIN_FRAMES frames
@@ -104,18 +107,17 @@ function extractSegments(data, sr, onProgress) {
   return segments;
 }
 
-// Segments -> texte de partition (avec pauses "R:durée" entre les notes)
+// Segments -> texte de partition, calé sur la double croche
 function segmentsToSongText(segments, bpm) {
-  const lines = [];
-  let prevEnd = 0;
+  const q = (sec) => Math.round(((sec * bpm) / 60) * 4) / 4;
+  const t0 = segments[0].startSec;
+  const notes = [];
   for (const s of segments) {
-    const gapBeats = ((s.startSec - prevEnd) * bpm) / 60;
-    if (gapBeats > 0.05) lines.push("R:" + gapBeats.toFixed(2));
-    const durBeats = (s.durSec * bpm) / 60;
-    lines.push(midiToName(s.midi) + ":" + Math.max(durBeats, 0.1).toFixed(2) + ":R");
-    prevEnd = s.startSec + s.durSec;
+    const t = q(s.startSec - t0), last = notes[notes.length - 1];
+    if (last && last.t === t) continue;
+    notes.push({ t, dur: Math.max(0.25, q(s.durSec)), midi: s.midi, hand: s.midi >= 57 ? "R" : "L" });
   }
-  return lines.join("\n");
+  return notesToText(notes);
 }
 
 async function transcribeAudioFile(file, bpm, onProgress) {
@@ -127,7 +129,7 @@ async function transcribeAudioFile(file, bpm, onProgress) {
 }
 
 // Transcrit n'importe quel AudioBuffer (fichier décodé ou capture micro)
-function transcribeBuffer(audioBuf, bpm, onProgress) {
+async function transcribeBuffer(audioBuf, bpm, onProgress) {
   onProgress && onProgress(0);
 
   // Mixdown mono, limité aux 60 premières secondes
@@ -156,8 +158,8 @@ function transcribeBuffer(audioBuf, bpm, onProgress) {
     data[i] = mono[i0] * (1 - frac) + mono[i1] * frac;
   }
 
-  const segments = extractSegments(data, targetSr, onProgress);
-  if (!segments.length) throw new Error("Aucune note détectée (audio trop faible ou non mélodique).");
+  const segments = await extractSegments(data, targetSr, onProgress);
+  if (!segments.length) throw new Error("aucune mélodie détectée. Rapproche le micro et joue une note à la fois.");
   return segmentsToSongText(segments, bpm);
 }
 

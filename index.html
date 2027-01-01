@@ -2,157 +2,198 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Piano Learn — Apprends le piano</title>
-<link rel="stylesheet" href="style.css">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Piano Learn, apprendre le piano</title>
+<meta name="claude:search" content="Application en français pour apprendre le piano, façon Synthesia ou flowkey : partition et notes qui descendent sur un clavier à l’écran, mode pas à pas, rythme, dictée, leçons, lecture de notes et jeu libre. Couleurs pastel.">
+<meta name="description" content="Apprends le piano dans ton navigateur : partition et notes qui descendent, l’application attend la bonne touche.">
+<meta name="theme-color" content="#E9EDF4">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
-<header>
-  <h1>🎹 Piano&nbsp;Learn</h1>
-  <p class="tagline">Les notes tombent, les doigts suivent, la musique avance.</p>
-</header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.8-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2Z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M6 6v12M19 6.5v11L9.5 12 19 6.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 3.5 20 6.5l-3 3M4 11.5v-1a4 4 0 0 1 4-4h12M7 20.5l-3-3 3-3M20 12.5v1a4 4 0 0 1-4 4H4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="15.5" cy="7" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="17" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8Z" fill="currentColor"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="currentColor"/></symbol>
+</defs></svg>
 
-<main>
-  <section class="toolbar">
-    <div class="tool-group">
-      <span class="tool-label">Morceau</span>
-      <div class="tool-row">
-        <select id="song-select"></select>
-        <button id="btn-lessons" title="Parcours de leçons guidées">📚 Leçons</button>
-        <button id="btn-add-song" title="Ajouter un morceau personnalisé">＋</button>
+<div id="site">
+  <header class="mast">
+    <a class="word" href="#/">Piano Learn</a>
+    <nav aria-label="Rubriques">
+      <a href="#/" data-nav="">Morceaux</a>
+      <a href="#/parcours" data-nav="parcours">Parcours</a>
+      <a href="#/lecture" data-nav="lecture">Lecture</a>
+      <a href="#/libre" data-nav="libre">Jeu libre</a>
+      <a href="#/ajouter" data-nav="ajouter">Ajouter</a>
+    </nav>
+  </header>
+
+  <main id="v-home" hidden>
+    <section class="hero" aria-labelledby="hero-title">
+      <p id="hero-kind"></p>
+      <h1 id="hero-title"></h1>
+      <p id="hero-by"></p>
+      <a id="hero-go" class="btn main" href="#/"></a>
+      <canvas id="hero-cv" aria-hidden="true"></canvas>
+    </section>
+    <section id="week" aria-label="Ta semaine"></section>
+    <div id="shelves"></div>
+  </main>
+
+  <main id="v-parcours" hidden>
+    <div class="page-head"><h1>Parcours</h1><p id="parcours-sum"></p></div>
+    <div id="chapters"></div>
+  </main>
+
+  <main id="v-lecture" hidden>
+    <div class="page-head"><h1>Lire les notes</h1><p>Une note apparaît sur la portée : joue-la sur ton clavier ou touche son nom.</p></div>
+    <div class="reader">
+      <div class="seg" id="clef-seg" role="group" aria-label="Clé">
+        <button data-v="sol">Clé de Sol</button><button data-v="fa">Clé de Fa</button><button data-v="both">Les deux</button>
+      </div>
+      <canvas id="reader-cv"></canvas>
+      <p id="reader-msg" role="status"></p>
+      <div id="reader-keys"></div>
+      <div class="reader-stats">
+        <div><b id="rd-streak">0</b><span>à la suite</span></div>
+        <div><b id="rd-ok">0</b><span>justes</span></div>
+        <div><b id="rd-best">0</b><span>meilleure série</span></div>
+      </div>
+      <p id="reader-weak" class="note"></p>
+    </div>
+  </main>
+
+  <main id="v-ajouter" hidden>
+    <div class="page-head"><h1>Ajouter un morceau</h1><p>Il rejoint ta bibliothèque et reste enregistré sur cet appareil.</p></div>
+    <p id="add-status" role="status"></p>
+    <div class="ways">
+      <section class="way"><h2>Fichier MIDI</h2><p>Le plus fidèle : accords, rythmes et deux mains sont conservés.</p>
+        <label class="btn main">Choisir un fichier .mid<input type="file" id="f-midi" accept=".mid,.midi,audio/midi" class="sr"></label></section>
+      <section class="way"><h2>Fichier audio</h2><p>Pour une mélodie simple, une note à la fois. Les 60 premières secondes sont analysées.</p>
+        <label class="btn main">Choisir un fichier audio<input type="file" id="f-audio" accept="audio/*" class="sr"></label></section>
+      <section class="way"><h2>Microphone</h2><p>Joue ou chante une mélodie : elle devient une partition.</p>
+        <button class="btn main" id="b-rec">Enregistrer</button></section>
+      <section class="way"><h2>Écrire les notes</h2><p>Saisis la mélodie au clavier, ligne par ligne.</p>
+        <button class="btn main" id="b-write">Ouvrir l’éditeur</button></section>
+    </div>
+    <label class="bpm">Tempo de l’enregistrement audio ou micro <input type="number" id="add-bpm" value="100" min="40" max="240"> battements par minute</label>
+  </main>
+
+  <footer>Son du piano : Salamander Grand Piano, Alexander Holm (CC BY 3.0). Gravure : Bravura, Steinberg (OFL). Tes données restent sur cet appareil.</footer>
+</div>
+
+<div id="player" hidden>
+  <header class="pbar">
+    <button class="ic" id="p-back" aria-label="Retour"><svg><use href="#i-back"/></svg></button>
+    <div class="ptitle"><h1 id="p-title"></h1><p id="p-by"></p></div>
+    <button class="ic" id="p-set" aria-label="Réglages"><svg><use href="#i-gear"/></svg></button>
+  </header>
+  <div class="pinfo">
+    <div class="seg small" id="view-seg" role="group" aria-label="Affichage">
+      <button data-v="staff">Partition</button><button data-v="both">Les deux</button><button data-v="fall">Notes</button>
+    </div>
+    <p id="p-score" role="status"></p>
+  </div>
+  <canvas id="staff" aria-label="Partition"></canvas>
+  <div id="fallbox">
+    <canvas id="fall" aria-hidden="true"></canvas>
+    <div id="judge" aria-hidden="true"></div>
+    <div id="msg" hidden><p id="msg-t"></p><div id="msg-dots"></div><div id="msg-b"></div></div>
+  </div>
+  <div id="keys" role="group" aria-label="Clavier du piano"></div>
+  <div id="timeline"><canvas id="tl" aria-hidden="true"></canvas>
+    <input type="range" id="tl-range" min="0" max="1000" value="0" step="1" aria-label="Position dans le morceau">
+    <button class="lh" id="lh-a" aria-label="Début de la boucle" hidden></button><button class="lh" id="lh-b" aria-label="Fin de la boucle" hidden></button>
+  </div>
+  <div class="dock" id="dock">
+    <div class="dl">
+      <div class="seg" id="mode-seg" role="group" aria-label="Façon de travailler">
+        <button data-v="listen">Écouter</button><button data-v="wait">Pas à pas</button><button data-v="rhythm">En rythme</button><button data-v="ear">À l’oreille</button>
       </div>
     </div>
-
-    <div class="tool-group">
-      <span class="tool-label">Mode</span>
-      <div class="tool-row">
-        <select id="mode-select">
-          <option value="listen">🔊 Écouter</option>
-          <option value="practice" selected>🎯 Joue avec moi</option>
-          <option value="dictation">🎧 Dictée</option>
-          <option value="free">🎹 Jeu libre</option>
-        </select>
-        <select id="hand-select" title="Main">
-          <option value="both" selected>✋✋ Deux mains</option>
-          <option value="R">👉 Droite</option>
-          <option value="L">👈 Gauche</option>
-        </select>
-        <select id="dictation-size" title="Taille de la dictée">
-          <option value="4">Dictée · 4 notes</option>
-          <option value="8" selected>Dictée · 8 notes</option>
-          <option value="all">Dictée · tout</option>
-        </select>
+    <div class="dc">
+      <button class="ic" id="b-restart" aria-label="Revenir au début"><svg><use href="#i-restart"/></svg></button>
+      <button id="b-play" aria-label="Lecture"><svg><use href="#i-play"/></svg></button>
+      <button class="ic" id="b-loop" aria-label="Répéter un passage" aria-pressed="false"><svg><use href="#i-loop"/></svg></button>
+    </div>
+    <div class="dr">
+      <div class="seg" id="hand-seg" role="group" aria-label="Main à travailler">
+        <button data-v="L">Gauche</button><button data-v="both">Deux mains</button><button data-v="R">Droite</button>
       </div>
+      <div class="step" role="group" aria-label="Tempo"><button id="t-down" aria-label="Ralentir">−</button><output id="t-out"></output><button id="t-up" aria-label="Accélérer">+</button></div>
     </div>
+  </div>
+  <div class="dock free" id="dock-free" hidden>
+    <button class="btn" id="fr-less" aria-label="Moins de touches">Moins de touches</button>
+    <button class="btn main" id="fr-rec">Enregistrer</button>
+    <button class="btn" id="fr-more" aria-label="Plus de touches">Plus de touches</button>
+  </div>
+</div>
 
-    <div class="tool-group">
-      <span class="tool-label">Réglages</span>
-      <div class="tool-row">
-        <label class="slider">Tempo <span id="tempo-value">100%</span>
-          <input type="range" id="tempo" min="30" max="150" value="100">
-        </label>
-        <label class="slider">Volume
-          <input type="range" id="volume" min="0" max="100" value="70">
-        </label>
-        <select id="transpose" title="Transposer (demi-tons)">
-          <option value="-6">-6</option><option value="-5">-5</option><option value="-4">-4</option>
-          <option value="-3">-3</option><option value="-2">-2</option><option value="-1">-1</option>
-          <option value="0" selected>±0</option>
-          <option value="1">+1</option><option value="2">+2</option><option value="3">+3</option>
-          <option value="4">+4</option><option value="5">+5</option><option value="6">+6</option>
-        </select>
-      </div>
-      <div class="tool-row">
-        <label class="check"><input type="checkbox" id="countin"> Count-in</label>
-        <label class="check"><input type="checkbox" id="metronome"> Métronome</label>
-        <label class="check"><input type="checkbox" id="note-names"> Noms des notes</label>
-      </div>
+<dialog id="d-set" aria-labelledby="set-h">
+  <form method="dialog"><h2 id="set-h">Réglages</h2>
+    <div class="sets">
+      <fieldset><legend>Affichage</legend>
+        <label>Nom des notes<select data-set="naming"><option value="fr">Do Ré Mi</option><option value="en">C D E</option></select></label>
+        <label>Sur les touches<select data-set="labels"><option value="all">Toutes les notes</option><option value="do">Seulement les Do</option><option value="pc">Touches de l’ordinateur</option><option value="none">Rien</option></select></label>
+        <label class="ck">Doigtés<input type="checkbox" data-set="fingers"></label>
+        <label class="ck">Noms sous la partition<input type="checkbox" data-set="staffNames"></label>
+      </fieldset>
+      <fieldset><legend>Son</legend>
+        <label>Volume<input type="range" min="0" max="100" data-set="volume"></label>
+        <label>Transposition<select data-set="transpose"></select></label>
+        <label class="ck">Jouer l’autre main pour moi<input type="checkbox" data-set="accomp"></label>
+        <label class="ck">Métronome<input type="checkbox" data-set="metro"></label>
+      </fieldset>
+      <fieldset><legend>Travail</legend>
+        <label>Dictée à l’oreille<select data-set="ear"><option value="4">4 notes à la fois</option><option value="8">8 notes à la fois</option><option value="all">Tout le morceau</option></select></label>
+        <label class="ck">Décompte avant de jouer<input type="checkbox" data-set="countin"></label>
+      </fieldset>
+      <fieldset><legend>Ton piano</legend>
+        <p class="row"><span>Clavier numérique (MIDI)</span><button type="button" class="btn" id="b-midi">Connecter</button></p>
+        <p class="row"><span>Piano acoustique (micro)</span><button type="button" class="btn" id="b-mic">Écouter</button></p>
+        <p class="note" id="in-status" role="status">Tu peux aussi jouer à la souris, au doigt ou avec le clavier de l’ordinateur.</p>
+      </fieldset>
     </div>
+    <button class="btn main">Fermer</button>
+  </form>
+</dialog>
 
-    <div class="tool-group">
-      <span class="tool-label">Boucle & entrées</span>
-      <div class="tool-row">
-        <button id="btn-loop-a" title="Définir le début de la boucle">⏮ A</button>
-        <button id="btn-loop-b" title="Définir la fin de la boucle">B ⏭</button>
-        <button id="btn-loop-toggle" title="Activer/désactiver la boucle">🔁 off</button>
-        <button id="btn-midi" title="Connecter un clavier MIDI USB">🎹 MIDI</button>
-      </div>
-    </div>
+<dialog id="d-end" aria-labelledby="end-h"><h2 id="end-h"></h2>
+  <div id="end-stars"></div><p id="end-txt"></p><p id="end-sub" class="note"></p><div class="acts" id="end-acts"></div>
+</dialog>
 
-    <div class="tool-group play-group">
-      <button id="btn-play" class="primary big">▶ Jouer</button>
-      <button id="btn-stop">⏹</button>
-    </div>
-  </section>
+<dialog id="d-write" aria-labelledby="wr-h"><h2 id="wr-h">Écrire les notes</h2>
+  <p class="note">Une ligne par note : <code>C4:1:R</code> (note, durée en temps, main R ou L). Accord <code>C4+E4+G4:2:R</code>, silence <code>R:1</code>, main gauche à un instant précis <code>@0 C3:4:L</code>.</p>
+  <label>Titre<input type="text" id="wr-title" maxlength="60"></label>
+  <label>Tempo<input type="number" id="wr-bpm" value="100" min="30" max="240"></label>
+  <label>Notes<textarea id="wr-text" rows="9" spellcheck="false" placeholder="C4:1:R&#10;D4:1:R&#10;E4:2:R"></textarea></label>
+  <p id="wr-err" role="alert"></p>
+  <div class="acts"><button class="btn" id="wr-no">Annuler</button><button class="btn" id="wr-try">Écouter</button><button class="btn main" id="wr-ok">Enregistrer le morceau</button></div>
+</dialog>
 
-  <section class="score-bar" id="score-bar" hidden>
-    <div>✅ <span id="score-hits">0</span></div>
-    <div>❌ <span id="score-misses">0</span></div>
-    <div>🔥 Combo <span id="score-combo">0</span></div>
-    <div>Précision <span id="score-accuracy">100%</span></div>
-  </section>
+<div id="toast" role="status" hidden></div>
 
-  <section class="stage">
-    <div id="chord-display" title="Accord détecté en direct">—</div>
-    <div id="progress" title="Progression du morceau (clique pour te déplacer)">
-      <div id="progress-fill"></div>
-      <div id="loop-marker-a" class="loop-marker" hidden></div>
-      <div id="loop-marker-b" class="loop-marker" hidden></div>
-    </div>
-    <canvas id="fall"></canvas>
-    <div id="keyboard"></div>
-    <div id="keyboard-hint">Clavier : A W S E D F T G Y H U J K (C4 → C5) · Souris / tactile OK</div>
-  </section>
-
-  <section id="lessons-panel" class="panel" hidden>
-    <h2>📚 Parcours de leçons</h2>
-    <p>Des exercices progressifs, du premier Do au récital. Termine une leçon en mode « Joue avec moi » pour gagner des étoiles.</p>
-    <div id="lessons-list"></div>
-  </section>
-
-  <section class="panel">
-    <h2>🎼 Créer une partition depuis un vrai morceau</h2>
-    <div class="tool-row">
-      <input type="file" id="audio-file" accept="audio/*">
-      <label class="inline">BPM <input type="number" id="audio-bpm" value="100" min="40" max="240"></label>
-      <button id="btn-transcribe" class="primary">🎼 Fichier audio</button>
-      <button id="btn-mic">🎤 Micro</button>
-    </div>
-    <div class="tool-row">
-      <input type="file" id="midi-file" accept=".mid,.midi,audio/midi">
-      <button id="btn-import-midi" class="primary">🎵 Fichier MIDI</button>
-    </div>
-    <div id="transcribe-status"></div>
-  </section>
-
-  <section id="song-editor" class="panel" hidden>
-    <h2>Ajouter un morceau</h2>
-    <p>Format : <code>Note:durée:main</code> par ligne — ex. <code>C4:1:R</code>, accord <code>C4+E4+G4:1:R</code>, pause <code>R:2</code>, temps absolu <code>@8 C3:2:L</code>.</p>
-    <input id="new-song-name" type="text" placeholder="Nom du morceau">
-    <textarea id="new-song-notes" rows="10" placeholder="C4:1:R&#10;D4:1:R&#10;E4:2:R"></textarea>
-    <div class="tool-row">
-      <button id="btn-save-song" class="primary">💾 Enregistrer</button>
-      <button id="btn-cancel-song">Annuler</button>
-    </div>
-  </section>
-
-  <section class="legend">
-    <span class="chip right"></span> Main droite
-    <span class="chip left"></span> Main gauche
-    <span class="chip finger"></span> Chiffre = doigt (1 = pouce … 5 = auriculaire)
-  </section>
-</main>
-
-<div id="rotate-hint">📱 Tourne ton écran — Piano Learn est plus confortable en paysage</div>
-
-<footer>Son généré par le navigateur (Web Audio) · aucune installation · données locales uniquement</footer>
-
-<script src="songs.js"></script>
-<script src="transcribe.js"></script>
-<script src="midi.js"></script>
-<script src="chords.js"></script>
-<script src="lessons.js"></script>
-<script src="app.js"></script>
+<script src="fingering.js?v=3"></script>
+<script src="songs.js?v=3"></script>
+<script src="lessons.js?v=3"></script>
+<script src="transcribe.js?v=3"></script>
+<script src="midi.js?v=3"></script>
+<script src="chords.js?v=3"></script>
+<script src="audio.js?v=3"></script>
+<script src="staff.js?v=3"></script>
+<script src="player.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
