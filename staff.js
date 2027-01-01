@@ -6,12 +6,17 @@ const G = { clefG: "\uE050", clefF: "\uE062", whole: "\uE0A2", half: "\uE0A3", b
   flag8u: "\uE240", flag8d: "\uE241", flag16u: "\uE242", flag16d: "\uE243", r1: "\uE4E3", r2: "\uE4E4", r4: "\uE4E5", r8: "\uE4E6", r16: "\uE4E7" };
 const DURS = [4, 3, 2, 1.5, 1, 0.75, 0.5, 0.25];
 const SHARP_ORDER = [3, 0, 4, 1, 5, 2, 6]; // fa do sol ré la mi si
-const SPELL_S = [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [3, 0], [3, 1], [4, 0], [4, 1], [5, 0], [5, 1], [6, 0]];
-const SPELL_F = [[0, 0], [1, -1], [1, 0], [2, -1], [2, 0], [3, 0], [4, -1], [4, 0], [5, -1], [5, 0], [6, -1], [6, 0]];
+const FIFTH_STEP = [3, 0, 4, 1, 5, 2, 6]; // fa do sol ré la mi si
 
-function spell(midi, flats) {
-  const [step, alter] = (flats ? SPELL_F : SPELL_S)[midi % 12];
-  return { dia: (Math.floor(midi / 12) - 1) * 7 + step, alter };
+// Orthographe d'une note selon l'armure : la plus proche sur le cycle des quintes
+function spell(midi, key = 0) {
+  let f = (((midi * 7) % 12) + 12) % 12; // do = 0, sol = 1, ré = 2…
+  while (f > key + 8) f -= 12;
+  while (f < key - 3) f += 12;
+  let alter = Math.floor((f + 1) / 7);
+  if (Math.abs(alter) > 1) { f -= 12 * Math.sign(alter); alter = Math.floor((f + 1) / 7); }
+  const nat = midi - alter;
+  return { dia: (Math.floor(nat / 12) - 1) * 7 + FIFTH_STEP[(((f + 1) % 7) + 7) % 7], alter };
 }
 
 // Découpe une durée en valeurs écrites
@@ -75,7 +80,7 @@ function engrave(song) {
       if (b !== bar) { bar = b; state = {}; }
       if (e.rest) continue;
       e.heads = e.notes.map((n) => {
-        const p = n.dia !== undefined && !song.tr ? { dia: n.dia, alter: n.alter } : spell(n.midi, flats);
+        const p = n.dia !== undefined && !song.tr ? { dia: n.dia, alter: n.alter } : spell(n.midi, song.key);
         const cur2 = state[p.dia] !== undefined ? state[p.dia] : keyAlt[p.dia % 7];
         const acc = !e.tie && cur2 !== p.alter ? (p.alter === 1 ? G.sharp : p.alter === -1 ? G.flat : G.natural) : null;
         state[p.dia] = p.alter;
@@ -119,33 +124,38 @@ function staffText(c, ch, x, y, sp, align = "left") {
 // color(note) -> couleur de la tête ; null = note masquée
 function drawStaff(c, w, h, eng, pos, opt) {
   const song = eng.song, st = eng.staves;
-  c.clearRect(0, 0, w, h);
+  if (!opt.measure) c.clearRect(0, 0, w, h);
   // Hauteur nécessaire, en interlignes
   const top = Math.max(2, (st[0].hi - 8) / 2 + 1.6), bot = Math.max(1.8, -st[st.length - 1].lo / 2 + 1.4);
   const gap = st.length > 1 ? Math.max(3.4, -st[0].lo / 2 + (st[1].hi - 8) / 2 + 2.4) : 0;
   const rows = top + bot + 4 * st.length + gap;
-  const sp = Math.min(h / rows, opt.maxSp || 12);
+  const pr = opt.print; // un système de la page imprimée : { sp, ppb, t0, t1, endX }
+  if (opt.measure) return rows;
+  const sp = pr ? pr.sp : Math.min(h / rows, opt.maxSp || 12);
   const y0 = (h - rows * sp) / 2 + top * sp;
   st.forEach((s, i) => { s.bottom = y0 + (4 + i * (4 + gap)) * sp; });
-  const pad = 14, nk = Math.abs(song.key);
-  const left = pad + sp * (5.9 + nk * 0.95 + (nk ? 0.6 : 0));
-  const play = left + Math.min(w * 0.16, 150);
-  const ppb = Math.max(sp * 5.2, (sp * 2.9) / eng.minDur) * (opt.zoom || 1);
+  const pad = pr ? 2 : 14, nk = Math.abs(song.key);
+  const left = pad + sp * (5.9 + nk * 0.95 + (nk ? 0.6 : 0) - (pr && opt.noSig ? 2 : 0));
+  const play = pr ? left + sp * 1.5 : left + Math.min(w * 0.16, 150);
+  if (opt.measureLeft) return play;
+  const ppb = pr ? pr.ppb : Math.max(sp * 5.2, (sp * 2.9) / eng.minDur) * (opt.zoom || 1);
   const X = (t) => play + (t - pos) * ppb;
-  const t0 = pos - (play - left) / ppb - 1, t1 = pos + (w - play) / ppb + 1;
+  const t0 = pr ? pr.t0 - 0.01 : pos - (play - left) / ppb - 1, t1 = pr ? pr.t1 - 0.01 : pos + (w - play) / ppb + 1;
+  const xEnd = pr ? pr.endX : w - pad;
 
   c.lineWidth = Math.max(1, sp * 0.11);
   c.strokeStyle = opt.line;
   const yTop = st[0].bottom - 4 * sp, yBot = st[st.length - 1].bottom;
   for (const s of st) for (let i = 0; i < 5; i++) {
-    c.beginPath(); c.moveTo(pad, s.bottom - i * sp); c.lineTo(w - pad, s.bottom - i * sp); c.stroke();
+    c.beginPath(); c.moveTo(pad, s.bottom - i * sp); c.lineTo(xEnd, s.bottom - i * sp); c.stroke();
   }
   c.save();
-  c.beginPath(); c.rect(left - 2, 0, w - left - pad + 2, h); c.clip();
+  c.beginPath(); c.rect(left - 2, 0, xEnd - left + 2 + (pr ? 2 : 0), h); c.clip();
   // Barres de mesure
   const nBars = Math.ceil(song.duration / song.bar - 0.02);
-  for (let b = Math.max(1, Math.floor(t0 / song.bar)); b <= nBars && b * song.bar < t1; b++) {
-    const x = X(b * song.bar) - sp * 1.1;
+  for (let b = Math.max(1, Math.floor(t0 / song.bar)); b <= nBars && b * song.bar < t1 + (pr ? 0.1 : 0); b++) {
+    if (pr && b * song.bar < pr.t0 + 0.01) continue;
+    const last = pr && b * song.bar > pr.t1 - 0.01, x = last ? xEnd - (b === nBars ? sp * 0.85 : 0) : X(b * song.bar) - sp * 1.1;
     c.beginPath(); c.moveTo(x, yTop); c.lineTo(x, yBot); c.stroke();
     if (b === nBars) { c.fillStyle = opt.line; c.fillRect(x + sp * 0.4, yTop, sp * 0.45, yBot - yTop); }
   }
@@ -154,7 +164,7 @@ function drawStaff(c, w, h, eng, pos, opt) {
     c.fillRect(X(opt.loop[0]) - sp * 1.1, yTop - sp, (opt.loop[1] - opt.loop[0]) * ppb, yBot - yTop + 2 * sp);
   }
   // Tête de lecture
-  c.fillStyle = opt.cursor;
+  c.fillStyle = pr ? "transparent" : opt.cursor;
   c.beginPath(); c.roundRect(play - sp * 0.95, yTop - sp * 1.2, sp * 1.9, yBot - yTop + sp * 2.4, sp * 0.95); c.fill();
 
   const stemW = Math.max(1, sp * 0.13), headW = sp * 1.18;
@@ -162,7 +172,7 @@ function drawStaff(c, w, h, eng, pos, opt) {
     const Y = (p) => s.bottom - (p * sp) / 2;
     const beams = new Set();
     for (const e of s.ev) {
-      if (e.t < t0 - 4 || e.t > t1) continue;
+      if (e.t < (pr ? t0 : t0 - 4) || e.t > t1) continue;
       const x = X(e.t);
       if (e.rest) {
         if (opt.hideRests) continue;
@@ -201,6 +211,15 @@ function drawStaff(c, w, h, eng, pos, opt) {
         c.font = "600 " + Math.max(10, sp * 1.05) + "px Figtree, sans-serif";
         const hd = e.heads[0];
         if (e.up) c.fillText(opt.nameOf(hd.n.midi), x, Math.max(Y(hd.pos) + sp * 1.9, Y(0) + sp * 1.4));
+      }
+      if (opt.fing && !e.tie) { // doigtés : au-dessus à droite, au-dessous à gauche
+        c.fillStyle = opt.ink; c.textAlign = "center"; c.textBaseline = "middle";
+        c.font = "600 " + sp * 1.15 + "px Figtree, sans-serif";
+        const up = s.hand === "R", stem = e.dur < 4 && e.up === up ? 3.9 : 1.5;
+        const g = e.beam && e.up === up ? e.beam.ev : [e], ps = g.flatMap((q) => q.heads.map((k) => k.pos)); // au-delà de la ligature
+        const edge = up ? Math.min(Y(Math.max(...ps)) - stem * sp, Y(8) - sp * 0.9) : Math.max(Y(Math.min(...ps)) + stem * sp, Y(0) + sp * 1.1);
+        const fs = e.heads.map((k) => k.n.finger).filter(Boolean);
+        (up ? fs.reverse() : fs).slice(0, 5).reverse().forEach((f, i, a) => c.fillText(up ? f : a[i], x, edge + (up ? -i : i) * sp * 1.15));
       }
       if (e.dur >= 4) continue;
       const lo = Y(e.heads[0].pos), hi = Y(e.heads[e.heads.length - 1].pos);
@@ -257,7 +276,7 @@ function drawStaff(c, w, h, eng, pos, opt) {
     }
   }
   // Les notes jouées s'effacent avant d'atteindre la clé
-  if (!opt.noSig) {
+  if (!opt.noSig && !pr) {
   const fade = c.createLinearGradient(left - 2, 0, left + sp * 2.6, 0);
   fade.addColorStop(0, opt.paper); fade.addColorStop(1, opt.paper + "00");
   c.fillStyle = fade; c.fillRect(left - 2, 0, sp * 2.6 + 2, h);

@@ -6,17 +6,20 @@ const store = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
 };
-const SET = Object.assign({ naming: "fr", labels: "all", fingers: true, staffNames: false, volume: 80, accomp: true, metro: false, countin: true, ear: "4", view: "both", mode: "wait" }, store.get("pianoLearnSettings", {}), { transpose: 0 });
+const SET = Object.assign({ naming: "fr", labels: "all", fingers: true, staffNames: false, volume: 80, accomp: true, metro: false, countin: true, ramp: true, ear: "4", view: "both", mode: "wait" }, store.get("pianoLearnSettings", {}), { transpose: 0 });
 const saveSet = () => { const { transpose, ...s } = SET; store.set("pianoLearnSettings", s); };
 AUDIO.volume = SET.volume / 100;
 
 const FR = ["Do", "Do♯", "Ré", "Ré♯", "Mi", "Fa", "Fa♯", "Sol", "Sol♯", "La", "La♯", "Si"];
 const EN = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
-const FRF = { 1: "Ré♭", 3: "Mi♭", 6: "Sol♭", 8: "La♭", 10: "Si♭" }, ENF = { 1: "D♭", 3: "E♭", 6: "G♭", 8: "A♭", 10: "B♭" };
-function nameOf(m, flat) {
+const LET_FR = ["Do", "Ré", "Mi", "Fa", "Sol", "La", "Si"];
+function nameOf(m, key) { // avec une armure, l'écriture suit la partition (Si♭ ou La♯)
   const p = ((m % 12) + 12) % 12, fr = SET.naming === "fr";
-  return (flat && (fr ? FRF : ENF)[p]) || (fr ? FR : EN)[p];
+  if (key === undefined || key === null) return (fr ? FR : EN)[p];
+  const s = spell(p + 60, key);
+  return (fr ? LET_FR[s.dia % 7] : "CDEFGAB"[s.dia % 7]) + (s.alter > 0 ? "♯" : s.alter < 0 ? "♭" : "");
 }
+const octOf = (m) => Math.floor(m / 12) - (SET.naming === "en" ? 1 : 2);
 
 const C = { ink: "#2f3b52", soft: "#5c6880", line: "#aab5c7", right: "#9dbbe0", rightD: "#3f6596", left: "#e6b3ab", leftD: "#93524a", good: "#a3cfb4", goodD: "#2f6b49", bad: "#e3a9b4", badD: "#93394e" };
 
@@ -75,13 +78,12 @@ if (navigator.keyboard && navigator.keyboard.getLayoutMap) navigator.keyboard.ge
 }).catch(() => {});
 
 function labelKeys() {
-  const flat = P.song && P.song.key < 0;
   for (const m in K.el) {
     const mid = +m, s = K.el[m].lastChild, white = !isBlackKey(mid);
     let t = "";
     if (SET.labels === "pc") t = pcLabels[mid - pcBase] || "";
     else if (SET.labels === "do") t = mid % 12 === 0 ? nameOf(mid) + (Math.floor(mid / 12) - 2 + (SET.naming === "en" ? 1 : 0)) : "";
-    else if (SET.labels === "all" && white && K.w > 19) t = nameOf(mid, flat);
+    else if (SET.labels === "all" && white && K.w > 19) t = nameOf(mid);
     s.textContent = t;
   }
   $("player").classList.toggle("nofing", !SET.fingers);
@@ -176,7 +178,7 @@ function seek(pos) {
   P.aT = audioCtx ? audioCtx.currentTime : 0; P.aB = P.pos; P.sched = P.pos;
   P.notes.forEach((n) => { n.st = n.t < P.pos - 0.01 ? "skip" : ""; });
   P.hits = P.slips = P.missed = P.combo = 0;
-  P.full = P.pos < 0.01; P.waiting = false; P.countEnd = -99; P.slipT = {};
+  P.full = P.pos < 0.01; P.waiting = false; P.passBad = 0; P.countEnd = -99; P.slipT = {};
   if (P.mode === "ear") startDict();
   if (P.playing) begin();
   showScore();
@@ -239,6 +241,11 @@ function tick() {
     }
   }
   if (P.loop && p >= P.loop[1]) {
+    if (SET.ramp && P.mode === "rhythm") { // passage sans faute : on accélère un peu
+      const bad = P.slips + P.missed + P.mine.filter((n) => !n.st && n.t >= P.loop[0] - 0.01 && n.t < P.loop[1] - 0.01).length;
+      if (bad === (P.passBad || 0) && P.tempo < 1) { P.tempo = Math.min(1, Math.round(P.tempo * 20 + 1) / 20); toast("Sans faute ! Tempo : " + Math.round(P.tempo * 100) + " %"); uiPlay(); }
+      P.passBad = P.slips + P.missed;
+    }
     P.notes.forEach((n) => { if (n.t >= P.loop[0] - 0.01 && n.t < P.loop[1] - 0.01) n.st = ""; });
     cancelSound();
     P.full = false; p = P.loop[0]; P.aB = p; P.aT = now; P.sched = p; cap = P.mode === "wait" ? p : cap;
@@ -433,7 +440,7 @@ function drawFall() {
       const both = ww > 24 && hh > 42, fs = Math.min(15, ww * 0.55);
       c.fillStyle = C.ink;
       if (SET.fingers && n.finger) { c.font = `700 ${fs}px Figtree, sans-serif`; c.fillText(n.finger, x + ww / 2, yb - Math.min(hh / 2, fs) - 1.5); }
-      if (both || !SET.fingers) { c.font = `600 ${Math.min(12, ww * 0.38)}px Figtree, sans-serif`; c.fillText(nameOf(n.midi, song.key < 0), x + ww / 2, SET.fingers ? yb - fs * 2.2 : yb - Math.min(hh / 2, 12)); }
+      if (both || !SET.fingers) { c.font = `600 ${Math.min(12, ww * 0.38)}px Figtree, sans-serif`; c.fillText(nameOf(n.midi, song.key), x + ww / 2, SET.fingers ? yb - fs * 2.2 : yb - Math.min(hh / 2, 12)); }
     }
     c.globalAlpha = 1;
   }
@@ -454,7 +461,7 @@ function drawTrail(c, w, h) {
 }
 
 const staffOpt = {
-  paper: "#fbfcfe", ink: C.ink, soft: "#8592a8", line: C.line, cursor: "#9dbbe04d", loopFill: "#2f3b520f", nameOf: (m) => nameOf(m, P.song && P.song.key < 0),
+  paper: "#fbfcfe", ink: C.ink, soft: "#8592a8", line: C.line, cursor: "#9dbbe04d", loopFill: "#2f3b520f", nameOf: (m) => nameOf(m, P.song ? P.song.key : 0),
   color(n) {
     if (P.mode === "ear" && P.mineSet.has(n) && n.st !== "ok") return null;
     if (n.st === "ok") return C.goodD;

@@ -80,7 +80,9 @@ function finishSong(meta, notes) {
 }
 
 function customSong(c, i) {
-  return finishSong({ id: "perso-" + (c.id || i), title: c.title, by: c.by || "Mes morceaux", level: "Perso", bpm: c.bpm || 100, sig: c.sig, custom: true }, parseSong(c.text));
+  const notes = parseSong(c.text);
+  if (c.key !== undefined) notes.forEach((n) => { delete n.dia; }); // l'armure décide de l'écriture
+  return finishSong({ id: "perso-" + (c.id || i), title: c.title, by: c.by || "Mes morceaux", level: "Perso", bpm: c.bpm || 100, sig: c.sig, key: c.key || 0, custom: true }, notes);
 }
 
 const rep = (s, n) => Array(n).fill(s).join(" ");

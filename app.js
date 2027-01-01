@@ -41,7 +41,7 @@ const INKS = { "--p0": ["#5f9478", "#b0796f"], "--p1": ["#5c83b5", "#b0796f"], "
 
 function cover(s, p) {
   const st = starsAll()[s.id] || 0;
-  return `<a class="cover" style="--p:var(${p})" href="#/jouer/${s.id}"><span class="frame"></span><small>${esc(s.by)}</small><h3>${esc(s.title)}</h3><canvas data-roll="${s.id}" data-p="${p}"></canvas>${starsHtml(st)}${s.custom ? `<button class="ic del" data-del="${s.id}" aria-label="Supprimer ${esc(s.title)}">${icon("close")}</button>` : ""}</a>`;
+  return `<a class="cover" style="--p:var(${p})" href="#/jouer/${s.id}"><span class="frame"></span><small>${esc(s.by)}</small><h3>${esc(s.title)}</h3><canvas data-roll="${s.id}" data-p="${p}"></canvas>${starsHtml(st)}${s.custom ? `<button class="ic edt" data-edit="${s.id}" aria-label="Modifier ${esc(s.title)}">${icon("pen")}</button><button class="ic del" data-del="${s.id}" aria-label="Supprimer ${esc(s.title)}">${icon("close")}</button>` : ""}</a>`;
 }
 function paintRolls(root) {
   root.querySelectorAll("[data-roll]").forEach((el) => {
@@ -78,6 +78,8 @@ function renderHome() {
   paintRolls($("shelves"));
 }
 $("shelves").addEventListener("click", (e) => {
+  const ed = e.target.closest("[data-edit]");
+  if (ed) { e.preventDefault(); location.hash = "#/modifier/" + ed.dataset.edit; return; }
   const b = e.target.closest("[data-del]");
   if (!b) return;
   e.preventDefault();
@@ -205,7 +207,7 @@ const addBpm = () => { const v = parseInt($("add-bpm").value, 10); return v ? Ma
 const hearing = (p) => say(p ? "Écoute des notes : " + Math.round(p * 100) + " %" : "Préparation de l’analyse…");
 function added(c, n) {
   const id = addCustom(c);
-  $("add-status").innerHTML = `« ${esc(c.title)} » est ajouté (${n} note${n > 1 ? "s" : ""}). <a href="#/jouer/${id}">Jouer ce morceau</a>`;
+  $("add-status").innerHTML = `« ${esc(c.title)} » est ajouté (${n} note${n > 1 ? "s" : ""}). <a href="#/jouer/${id}">Jouer ce morceau</a> ou <a href="#/modifier/${id}">corriger les notes</a>`;
 }
 $("f-midi").addEventListener("change", async (e) => {
   const f = e.target.files[0]; e.target.value = "";
@@ -213,7 +215,7 @@ $("f-midi").addEventListener("change", async (e) => {
   try {
     const m = parseMidiFile(await f.arrayBuffer());
     if (!m.notes.length) throw new Error("ce fichier ne contient aucune note.");
-    added({ title: baseName(f), bpm: m.bpm, sig: m.sig, text: notesToText(m.notes), by: "Import MIDI" }, m.notes.length);
+    added({ title: baseName(f), bpm: m.bpm, sig: m.sig, key: m.key, text: notesToText(m.notes), by: "Import MIDI" }, m.notes.length);
   } catch (x) { say("Import impossible : " + (x instanceof RangeError ? "le fichier MIDI est incomplet ou abîmé." : x.message)); }
 });
 $("f-audio").addEventListener("change", async (e) => {
@@ -222,7 +224,7 @@ $("f-audio").addEventListener("change", async (e) => {
   try {
     hearing(0);
     const r = await transcribeAudioFile(f, addBpm(), hearing);
-    added({ title: baseName(f), bpm: r.bpm, text: r.text, by: "Transcription audio" }, r.count);
+    added({ title: baseName(f), bpm: r.bpm, key: r.key, text: r.text, by: "Transcription audio" }, r.count);
   } catch (x) { say("Transcription impossible : " + (x.name === "EncodingError" ? "ce format audio n’est pas lisible par le navigateur." : x.message)); }
 });
 let rec = null;
@@ -234,7 +236,7 @@ $("b-rec").addEventListener("click", async () => {
     try {
       hearing(0);
       const r = await transcribeBuffer(await s.stop(), addBpm(), hearing);
-      added({ title: "Enregistrement du " + new Date().toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), bpm: r.bpm, text: r.text, by: "Micro" }, r.count);
+      added({ title: "Enregistrement du " + new Date().toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), bpm: r.bpm, key: r.key, text: r.text, by: "Micro" }, r.count);
     } catch (x) { say("Transcription impossible : " + x.message); }
     b.disabled = false; b.textContent = "Enregistrer";
     return;
@@ -254,6 +256,9 @@ $("b-rec").addEventListener("click", async () => {
     box.innerHTML = '<span id="mic-t">J’écoute… 0:00</span><span class="level"><i id="mic-l"></i></span>';
     b.textContent = "Arrêter et transcrire";
   } catch (x) { say("Micro indisponible : " + micWhy(x)); }
+});
+$("b-new").addEventListener("click", () => { // un premier Do sert de point de départ
+  try { location.hash = "#/modifier/" + addCustom({ title: "Nouveau morceau", bpm: 100, sig: [4, 4], key: 0, text: "@0 C4:1:R" }); } catch (x) { say("Création impossible : " + x.message); }
 });
 $("b-write").addEventListener("click", () => { $("wr-err").textContent = ""; $("d-write").showModal(); });
 $("wr-no").addEventListener("click", () => $("d-write").close());
@@ -313,8 +318,8 @@ $("fr-rec").addEventListener("click", () => {
   const t0 = raw[0].a; // noire = 120, calage léger sur la double croche
   const notes = raw.map((n) => ({ t: Math.round((n.a - t0) * 8) / 4, dur: Math.max(0.25, Math.round(((n.b || now) - n.a) * 8) / 4), midi: n.midi, hand: n.midi >= 60 ? "R" : "L" }));
   try {
-    addCustom({ title: "Improvisation du " + new Date().toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), bpm: 120, text: notesToText(notes), by: "Jeu libre" });
-    toast("Gardé dans « Mes morceaux », sur la page Morceaux.");
+    addCustom({ title: "Improvisation du " + new Date().toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), bpm: 120, key: guessKey(notes), text: notesToText(notes), by: "Jeu libre" });
+    toast("Gardé dans « Mes morceaux », sur la page Morceaux. Tu peux l’y corriger.");
   } catch (x) { toast("Enregistrement impossible : " + x.message); }
 });
 
@@ -486,6 +491,7 @@ $("b-mic").addEventListener("click", toggleMic);
 
 /* ================= Entrées communes ================= */
 function input(m, vel, src) { // clavier MIDI, micro ou ordinateur
+  if (!$("editor").hidden) return;
   if (!$("v-lecture").hidden && !$("site").hidden) { readerAnswer(m % 12, m % 12); return; }
   if (!$("player").hidden && !document.querySelector("dialog[open]")) press(m, vel, src);
 }
@@ -497,7 +503,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "Space") { e.preventDefault(); if (!P.free && !e.repeat) { P.playing ? pause() : play(); } }
   else if (e.key === "Escape") $("p-back").click();
   else if (!P.free && P.song && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); seek(barStart(P.pos) + (e.key === "ArrowRight" ? 1 : P.pos - barStart(P.pos) > 0.5 ? 0 : -1) * P.song.bar); }
-  else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); pcBase = Math.max(24, Math.min(96, pcBase + (e.key === "ArrowUp" ? 12 : -12))); labelKeys(); toast("Le clavier de l’ordinateur commence au " + nameOf(pcBase) + (Math.floor(pcBase / 12) - 2 + (SET.naming === "en" ? 1 : 0)) + "."); }
+  else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); pcBase = Math.max(24, Math.min(96, pcBase + (e.key === "ArrowUp" ? 12 : -12))); labelKeys(); toast("Le clavier de l’ordinateur commence au " + nameOf(pcBase) + octOf(pcBase) + "."); }
 });
 addEventListener("keyup", (e) => { const i = PC.indexOf(e.code); if (i >= 0) { for (const b of [pcBase, pcBase - 12, pcBase + 12]) if (K.held.has(b + i) && ![...ptr.values()].includes(b + i)) release(b + i); } });
 // Après un clic, la barre d'espace doit rester « lecture / pause »
@@ -509,7 +515,9 @@ function route() {
   const [, page = "", id] = location.hash.replace(/^#/, "").split("/");
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
   if (rec && page !== "ajouter") { const s = rec; rec = null; s.stop(); $("b-rec").textContent = "Enregistrer"; say(""); }
-  if (page === "jouer") { const s = findSong(decodeURIComponent(id || "")); if (s) { openPlayer(s); return; } location.replace("#/"); return; }
+  if (page === "jouer") { closeEditor(); const s = findSong(decodeURIComponent(id || "")); if (s) { openPlayer(s); return; } location.replace("#/"); return; }
+  if (page === "modifier") { if (!$("player").hidden) closePlayer(); if (openEditor(decodeURIComponent(id || ""))) return; location.replace("#/"); return; }
+  closeEditor();
   if (page === "libre") { openFree(); return; }
   if (!$("player").hidden) closePlayer();
   const v = PAGES[page] || "v-home";
@@ -525,6 +533,73 @@ addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => {
   else { paintRolls(document); if (!$("v-lecture").hidden) drawReader(); }
 }, 120); });
 if (document.fonts) Promise.all(["40px Bravura", "20px Figtree", "20px 'Old Standard'"].map((f) => document.fonts.load(f, "\uE050a"))).then(() => { if (!$("v-lecture").hidden) drawReader(); }).catch(() => {});
+/* ================= Le morceau : modifier, imprimer, exporter, sauvegarder ================= */
+function saveFile(name, data, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type }));
+  a.download = name.replace(/[\\/:*?"<>|_]+/g, " ").trim();
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const exportMidi = (s) => { saveFile(s.title + ".mid", writeMidi(s), "audio/midi"); toast("Fichier MIDI téléchargé."); };
+
+// Partition mise en page, système par système
+function printScore(song) {
+  const eng = engrave({ ...song, notes: song.notes }), W = 1000, sp = 9.2, k = 3;
+  const base = { ...staffOpt, ink: "#111", soft: "#555", line: "#777", color: () => "#111", loop: null, names: SET.staffNames, nameOf: (m) => nameOf(m, song.key), hideRests: false, fing: SET.fingers };
+  const probe = document.createElement("canvas").getContext("2d");
+  const rows = drawStaff(probe, W, 0, eng, 0, { ...base, measure: true }) + (SET.fingers ? 5 : 0.6), h = rows * sp;
+  const bars = Math.max(1, Math.ceil(song.duration / song.bar - 0.02));
+  const leftAt = (first) => drawStaff(probe, W, h, eng, 0, { ...base, noSig: !first, measureLeft: true, print: { sp } });
+  const need = Math.max(sp * 4.3, (sp * 2.35) / eng.minDur) * song.bar, per = Math.max(1, Math.floor((W - leftAt(false)) / need));
+  let html = `<h1>${esc(song.title)}</h1><p>${esc(song.by)}</p><p class="pt">Noire = ${Math.round(song.bpm)}</p>`;
+  for (let b = 0; b < bars; b += per) {
+    const n = Math.min(per, bars - b), first = b === 0, x0 = leftAt(first);
+    const full = (W - x0 - 3) / (per * song.bar), ppb = n === per ? full : Math.min(full, (need / song.bar) * 1.35);
+    const c = document.createElement("canvas"); c.width = W * k; c.height = h * k;
+    const g = c.getContext("2d"); g.scale(k, k);
+    drawStaff(g, W, h, eng, b * song.bar, { ...base, noSig: !first, print: { sp, ppb, t0: b * song.bar, t1: (b + n) * song.bar, endX: Math.min(W - 3, x0 + n * song.bar * ppb) } });
+    html += `<div class="sys"><span>${b + 1}</span><img alt="Mesures ${b + 1} à ${b + n}" src="${c.toDataURL("image/png")}"></div>`;
+  }
+  $("print").innerHTML = html;
+  const t = document.title; document.title = song.title;
+  Promise.all([...$("print").querySelectorAll("img")].map((i) => i.decode().catch(() => {}))).then(() => { print(); document.title = t; });
+}
+$("b-print").addEventListener("click", () => { $("d-set").close(); printScore(P.song); });
+$("b-mid").addEventListener("click", () => exportMidi(P.song));
+$("b-edit").addEventListener("click", () => {
+  $("d-set").close();
+  if (P.src.custom) { location.hash = "#/modifier/" + P.src.id; return; }
+  try { // on ne touche pas au morceau d'origine : on travaille sur une copie
+    const id = addCustom({ title: P.src.title + " (ma version)", by: P.src.by, bpm: P.src.bpm, sig: P.src.sig, key: P.src.key, text: notesToText(P.src.notes) });
+    location.hash = "#/modifier/" + id;
+  } catch (x) { toast("Copie impossible : " + x.message); }
+});
+
+// Sauvegarde de tout ce qui est propre à l'élève
+const KEYS = ["pianoLearnCustom", "pianoLearnStars", "pianoLearnDays", "pianoLearnMissed", "pianoLearnStreak", "pianoLearnSettings"];
+$("b-save").addEventListener("click", () => {
+  const d = { app: "Piano Learn", date: new Date().toISOString() };
+  customSongs(); KEYS.forEach((k) => { d[k] = store.get(k, null); });
+  saveFile("Sauvegarde Piano Learn " + dayKey(new Date()) + ".json", JSON.stringify(d), "application/json");
+  say("Sauvegarde téléchargée. Garde ce fichier : il permet de tout retrouver sur un autre appareil.");
+});
+$("f-load").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (d.app !== "Piano Learn") throw new Error("ce fichier n’est pas une sauvegarde de Piano Learn.");
+    const mine = customRaw(), ids = new Set(mine.map((c) => c.id));
+    let n = 0;
+    for (const c of Array.isArray(d.pianoLearnCustom) ? d.pianoLearnCustom : []) { if (ids.has(c.id)) continue; customSong(c, 0); mine.push({ ...c, id: String(c.id).replace(/[^\w-]/g, "") || Date.now().toString(36) + n }); n++; }
+    store.set("pianoLearnCustom", mine);
+    for (const k of ["pianoLearnStars", "pianoLearnDays", "pianoLearnMissed"]) { const a = store.get(k, {}), b = d[k] || {}; for (const x in b) if (typeof b[x] === "number") a[x] = Math.max(a[x] || 0, b[x]); store.set(k, a); }
+    store.set("pianoLearnStreak", Math.max(store.get("pianoLearnStreak", 0), +d.pianoLearnStreak || 0));
+    say(`Sauvegarde restaurée : ${n} morceau${n > 1 ? "x ajoutés" : " ajouté"}, étoiles et temps de jeu remis à jour.`);
+  } catch (x) { say("Restauration impossible : " + (x instanceof SyntaxError ? "le fichier est illisible." : x.message)); }
+});
+
 route();
 
 // Installation et usage hors ligne

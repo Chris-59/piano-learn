@@ -40,6 +40,7 @@ function parseMidiFile(arrayBuffer) {
           const us = (data.getUint8(p) << 16) | (data.getUint8(p + 1) << 8) | data.getUint8(p + 2);
           allEvents.push({ tick, tempo: 60000000 / us });
         }
+        if (meta === 0x59 && mlen === 2) allEvents.push({ tick, key: data.getInt8(p) });
         if (meta === 0x58 && mlen >= 2) allEvents.push({ tick, sig: [data.getUint8(p), 1 << data.getUint8(p + 1)] });
         p += mlen;
         if (meta === 0x2f) break;
@@ -99,10 +100,29 @@ function parseMidiFile(arrayBuffer) {
   const sig = meter ? meter.sig : [4, 4], bar = (sig[0] * 4) / sig[1];
   const skip = notes.length ? Math.floor(notes[0].t / bar) * bar : 0;
   notes.forEach((n) => { n.t -= skip; });
-  return { bpm: tempo ? Math.round(tempo.tempo) : 120, sig, notes };
+  const armure = allEvents.find((e) => e.key); // 0 est souvent mis par défaut : on vérifie alors à l'oreille
+  return { bpm: tempo ? Math.round(tempo.tempo) : 120, sig, key: armure ? Math.max(-6, Math.min(6, armure.key)) : guessKey(notes), notes };
 }
 
 // Notes -> texte de partition. Les temps absolus conservent les accords et les deux mains.
 function notesToText(notes) {
   return notes.map((n) => "@" + +n.t.toFixed(3) + " " + midiToName(n.midi) + ":" + +Math.max(n.dur, 0.1).toFixed(3) + ":" + n.hand).join("\n");
+}
+
+// Écrit un fichier .mid : une piste par main
+function writeMidi(song) {
+  const D = 480, str = (s) => [...new TextEncoder().encode(s)], be = (v, n) => Array.from({ length: n }, (_, i) => (v >>> (8 * (n - 1 - i))) & 255);
+  const vlq = (v) => { const o = [v & 127]; while ((v >>= 7)) o.unshift((v & 127) | 128); return o; };
+  const track = (ev) => {
+    ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    let last = 0;
+    const out = [];
+    for (const [t, , bytes] of ev) { out.push(...vlq(t - last), ...bytes); last = t; }
+    out.push(0, 255, 47, 0);
+    return [...str("MTrk"), ...be(out.length, 4), ...out];
+  };
+  const meta = (type, data) => [255, type, ...vlq(data.length), ...data], tk = (t) => Math.round(t * D);
+  const head = track([[0, 0, meta(3, str(song.title))], [0, 0, meta(81, be(Math.round(6e7 / song.bpm), 3))], [0, 0, meta(88, [song.sig[0], Math.log2(song.sig[1]), 24, 8])], [0, 0, meta(89, [song.key & 255, 0])]]);
+  const hands = ["R", "L"].map((h) => track(song.notes.filter((n) => n.hand === h).flatMap((n) => [[tk(n.t), 1, [144, n.midi, h === "R" ? 84 : 68]], [Math.max(tk(n.t) + 1, tk(n.t + n.dur) - 8), 0, [128, n.midi, 0]]]).concat([[0, 0, meta(3, str(h === "R" ? "Main droite" : "Main gauche"))]])));
+  return new Uint8Array([...str("MThd"), ...be(6, 4), 0, 1, 0, 3, ...be(D, 2), ...head, ...hands[0], ...hands[1]]);
 }

@@ -130,7 +130,7 @@ async function transcribeBuffer(buf, bpm, onProgress) {
   if (!notes.length) throw new Error("aucune note reconnue. Rapproche l’appareil du piano ou du haut-parleur, monte un peu le son et évite les bruits autour.");
   const tempo = bpm || guessTempo(notes);
   const out = quantize(notes, tempo);
-  return { text: notesToText(out), bpm: tempo, count: out.length };
+  return { text: notesToText(out), bpm: tempo, key: guessKey(out), count: out.length };
 }
 
 // Mono, 22 050 Hz, volume ramené au maximum : un micro faible devient exploitable
@@ -199,6 +199,27 @@ function guessTempo(notes) {
     }
     s -= 0.6 * Math.pow(Math.log2(bpm / 92), 2);
     if (s > best[0]) best = [s, bpm];
+  }
+  return best[1];
+}
+
+// Tonalité la plus probable (profils de Krumhansl), rendue en nombre de dièses (+) ou de bémols (-)
+function guessKey(notes) {
+  const w = Array(12).fill(0);
+  for (const n of notes) w[n.midi % 12] += Math.min(n.dur, 2);
+  const MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], MIN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+  const corr = (p, r) => {
+    const mp = p.reduce((a, b) => a + b) / 12, mw = w.reduce((a, b) => a + b) / 12;
+    let a = 0, b = 0, c = 0;
+    for (let i = 0; i < 12; i++) { const x = p[i] - mp, y = w[(i + r) % 12] - mw; a += x * y; b += x * x; c += y * y; }
+    return a / Math.sqrt(b * c || 1);
+  };
+  let best = [-2, 0];
+  for (let r = 0; r < 12; r++) for (const [p, off] of [[MAJ, 0], [MIN, 3]]) {
+    const s = corr(p, r);
+    let k = (((r + off) % 12) * 7) % 12;
+    if (k > 6) k -= 12;
+    if (s > best[0]) best = [s, k];
   }
   return best[1];
 }

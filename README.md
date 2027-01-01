@@ -11,6 +11,7 @@ Apprendre le piano dans le navigateur : https://chris-59.github.io/piano-learn/
 - Tempo de 30 à 150 %, répétition d'un passage, métronome, décompte, transposition
 - **Parcours** de 20 leçons avec étoiles, **Lecture** de notes sur la portée, **Jeu libre** avec nom des accords et enregistrement
 - **Ajouter** un morceau : fichier MIDI, fichier audio ou micro (accords reconnus), ou saisie des notes
+- **Éditeur** de notes, impression de la partition, export MIDI, sauvegarde et restauration
 - Joue avec un clavier MIDI, un piano acoustique (par le micro), l'écran tactile, la souris ou le clavier de l'ordinateur
 - S'installe comme une application et fonctionne hors ligne
 
@@ -26,12 +27,13 @@ Aucune dépendance, aucune étape de construction.
 | `fingering.js` | calcul des doigtés |
 | `staff.js` | gravure de la partition |
 | `player.js` | horloge, jugement du jeu, clavier, dessin |
+| `edit.js` | éditeur de notes |
 | `app.js` | pages, réglages, navigation |
 | `audio.js` | son du piano, écoute au micro |
 | `midi.js`, `transcribe.js`, `chords.js` | import MIDI, transcription, accords |
 | `sw.js`, `manifest.webmanifest` | installation et mode hors ligne |
 
-Après une modification, augmenter `?v=4` dans `index.html` et `sw.js`, ainsi que le nom du cache dans `sw.js`.
+Après une modification, augmenter `?v=5` dans `index.html` et `sw.js`, ainsi que le nom du cache dans `sw.js`.
 
 ## Crédits
 

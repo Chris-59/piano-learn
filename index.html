@@ -11,7 +11,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 
@@ -25,6 +25,10 @@
   <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8Z" fill="currentColor"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="currentColor"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="m5 19 1-4L16.5 4.5a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L9 18l-4 1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4.5 9H14a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M19.5 9H10a5 5 0 0 0 0 10h3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7m-7.5 0 .8 12.5h9.4L17.500 7M10.300 11v5m3.400-5v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </defs></svg>
 
 <div id="site">
@@ -84,11 +88,13 @@
         <label class="btn main">Choisir un fichier audio<input type="file" id="f-audio" accept="audio/*" class="sr"></label></section>
       <section class="way"><h2>Microphone</h2><p>Fais écouter du piano, ou joue toi-même : les notes et les accords deviennent une partition.</p>
         <button class="btn main" id="b-rec">Enregistrer</button></section>
-      <section class="way"><h2>Écrire les notes</h2><p>Saisis la mélodie au clavier, ligne par ligne.</p>
-        <button class="btn main" id="b-write">Ouvrir l’éditeur</button></section>
+      <section class="way"><h2>Écrire les notes</h2><p>Pose les notes sur une grille, ou saisis-les en texte, ligne par ligne.</p>
+        <div class="pair"><button class="btn main" id="b-new">Ouvrir la grille</button><button class="btn" id="b-write">Saisir en texte</button></div></section>
     </div>
     <label class="bpm">Tempo, si tu le connais <input type="number" id="add-bpm" placeholder="auto" min="40" max="240"> battements par minute</label>
-    <p class="note tipline">Le meilleur résultat vient d’un piano seul, sans voix ni batterie. Il reste souvent quelques notes à corriger.</p>
+    <p class="note tipline">Le meilleur résultat vient d’un piano seul, sans voix ni batterie. Il reste souvent quelques notes à corriger dans l’éditeur.</p>
+    <section class="backup"><h2>Ta sauvegarde</h2><p>Tes morceaux, tes étoiles et ton temps de jeu n’existent que dans ce navigateur. Garde une copie pour ne rien perdre ou changer d’appareil.</p>
+      <div class="acts"><button class="btn" id="b-save">Télécharger ma sauvegarde</button><label class="btn">Restaurer une sauvegarde<input type="file" id="f-load" accept=".json,application/json" class="sr"></label></div></section>
   </main>
 
   <footer>Son du piano : Salamander Grand Piano, Alexander Holm (CC BY 3.0). Gravure : Bravura, Steinberg (OFL). Transcription : Basic Pitch, Spotify (Apache 2.0). Tes données restent sur cet appareil.</footer>
@@ -142,6 +148,45 @@
   </div>
 </div>
 
+<div id="editor" hidden>
+  <header class="pbar">
+    <button class="ic" id="e-back" aria-label="Retour"><svg><use href="#i-back"/></svg></button>
+    <div class="ptitle"><h1 id="e-title"></h1><p id="e-state" role="status"></p></div>
+    <button class="ic" id="e-set" aria-label="Réglages du morceau"><svg><use href="#i-gear"/></svg></button>
+  </header>
+  <div class="etools">
+    <div class="seg small" id="e-tool" role="group" aria-label="Outil"><button data-v="add">Ajouter</button><button data-v="pick">Sélectionner</button></div>
+    <div class="seg small" id="e-hand" role="group" aria-label="Main"><button data-v="L">Gauche</button><button data-v="R">Droite</button></div>
+    <label class="edur">Durée <select id="e-dur"><option value="0.25">Double croche</option><option value="0.5">Croche</option><option value="0.75">Croche pointée</option><option value="1">Noire</option><option value="1.5">Noire pointée</option><option value="2">Blanche</option><option value="3">Blanche pointée</option><option value="4">Ronde</option></select></label>
+  </div>
+  <canvas id="e-cv" tabindex="0" aria-label="Notes du morceau. Flèches : déplacer la sélection. Suppr : effacer."></canvas>
+  <p id="e-tip"></p>
+  <div class="dock edock">
+    <div class="dl"><button class="ic" id="e-undo" aria-label="Annuler"><svg><use href="#i-undo"/></svg></button><button class="ic" id="e-redo" aria-label="Rétablir"><svg><use href="#i-redo"/></svg></button><button class="ic" id="e-del" aria-label="Effacer la sélection"><svg><use href="#i-trash"/></svg></button></div>
+    <div class="dc"><button class="ic" id="e-start" aria-label="Revenir au début"><svg><use href="#i-restart"/></svg></button><button id="e-play" class="pl" aria-label="Lecture"><svg><use href="#i-play"/></svg></button><button class="ic" id="e-test" aria-label="Jouer ce morceau sur le piano"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9.300 5v14M14.700 5v14M8 5v7h2.600V5m2.800 0v7H16V5" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linejoin="round"/></svg></button></div>
+    <div class="dr"><div class="step" role="group" aria-label="Zoom"><button id="e-zout" aria-label="Réduire">−</button><output>Zoom</output><button id="e-zin" aria-label="Agrandir">+</button></div></div>
+  </div>
+</div>
+
+<dialog id="d-edit" aria-labelledby="ed-h"><form method="dialog"><h2 id="ed-h">Réglages du morceau</h2>
+  <div class="sets">
+    <fieldset><legend>Présentation</legend>
+      <label>Titre<input type="text" id="ed-title" maxlength="60"></label>
+      <label>Auteur<input type="text" id="ed-by" maxlength="60"></label>
+      <label>Armure<select id="ed-key"><option value="0">Aucune altération</option><option value="1">1 dièse</option><option value="2">2 dièses</option><option value="3">3 dièses</option><option value="4">4 dièses</option><option value="5">5 dièses</option><option value="6">6 dièses</option><option value="-1">1 bémol</option><option value="-2">2 bémols</option><option value="-3">3 bémols</option><option value="-4">4 bémols</option><option value="-5">5 bémols</option><option value="-6">6 bémols</option></select></label>
+    </fieldset>
+    <fieldset><legend>Rythme</legend>
+      <label>Tempo<input type="number" id="ed-bpm" min="20" max="300"></label>
+      <label>Mesure<select id="ed-sig"><option>2/4</option><option>3/4</option><option>4/4</option><option>3/8</option><option>6/8</option></select></label>
+      <p class="row"><span>Notes écrites deux fois trop</span><span class="two"><button type="button" class="btn" data-op="half">longues</button><button type="button" class="btn" data-op="dbl">courtes</button></span></p>
+    </fieldset>
+  </div>
+  <div class="ops"><button type="button" class="btn" data-op="left">Avancer d’un temps</button><button type="button" class="btn" data-op="right">Reculer d’un temps</button><button type="button" class="btn" data-op="grid">Caler sur les croches</button><button type="button" class="btn" data-op="hands">Répartir les mains</button><button type="button" class="btn" data-op="print">Imprimer</button><button type="button" class="btn" data-op="midi">Exporter en MIDI</button></div>
+  <div class="acts"><button class="btn main">Fermer</button></div></form>
+</dialog>
+
+<div id="print" aria-hidden="true"></div>
+
 <dialog id="d-set" aria-labelledby="set-h">
   <form method="dialog"><h2 id="set-h">Réglages</h2>
     <div class="sets">
@@ -160,6 +205,7 @@
       <fieldset><legend>Travail</legend>
         <label>Dictée à l’oreille<select data-set="ear"><option value="4">4 notes à la fois</option><option value="8">8 notes à la fois</option><option value="all">Tout le morceau</option></select></label>
         <label class="ck">Décompte avant de jouer<input type="checkbox" data-set="countin"></label>
+        <label class="ck">Accélérer quand un passage en boucle est sans faute<input type="checkbox" data-set="ramp"></label>
       </fieldset>
       <fieldset><legend>Ton piano</legend>
         <p class="row"><span>Clavier numérique (MIDI)</span><button type="button" class="btn" id="b-midi">Connecter</button></p>
@@ -167,7 +213,8 @@
         <p class="note" id="in-status" role="status">Tu peux aussi jouer à la souris, au doigt ou avec le clavier de l’ordinateur.</p>
       </fieldset>
     </div>
-    <button class="btn main">Fermer</button>
+    <div class="acts" id="set-song"><button type="button" class="btn" id="b-edit">Modifier les notes</button><button type="button" class="btn" id="b-print">Imprimer la partition</button><button type="button" class="btn" id="b-mid">Exporter en MIDI</button></div>
+    <div class="acts"><button class="btn main">Fermer</button></div>
   </form>
 </dialog>
 
@@ -186,15 +233,16 @@
 
 <div id="toast" role="status" hidden></div>
 
-<script src="fingering.js?v=4"></script>
-<script src="songs.js?v=4"></script>
-<script src="lessons.js?v=4"></script>
-<script src="transcribe.js?v=4"></script>
-<script src="midi.js?v=4"></script>
-<script src="chords.js?v=4"></script>
-<script src="audio.js?v=4"></script>
-<script src="staff.js?v=4"></script>
-<script src="player.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="fingering.js?v=5"></script>
+<script src="songs.js?v=5"></script>
+<script src="lessons.js?v=5"></script>
+<script src="transcribe.js?v=5"></script>
+<script src="midi.js?v=5"></script>
+<script src="chords.js?v=5"></script>
+<script src="audio.js?v=5"></script>
+<script src="staff.js?v=5"></script>
+<script src="player.js?v=5"></script>
+<script src="edit.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
