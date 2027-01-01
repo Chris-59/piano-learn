@@ -9,9 +9,12 @@
 <meta name="theme-color" content="#E9EDF4">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Piano Learn">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -52,6 +55,9 @@
       <canvas id="hero-cv" aria-hidden="true"></canvas>
     </section>
     <section id="week" aria-label="Ta semaine"></section>
+    <section id="inst-card" class="inst" hidden><img src="icons/icon.svg" alt="" width="64" height="64">
+      <div><h2>Piano Learn comme une application</h2><p>Une icône sur ton appareil, le plein écran, et le piano même sans connexion.</p></div>
+      <div class="pair"><button class="btn main" data-install>Installer</button><button class="btn" id="inst-no">Plus tard</button></div></section>
     <div id="shelves"></div>
   </main>
 
@@ -97,7 +103,7 @@
       <div class="acts"><button class="btn" id="b-save">Télécharger ma sauvegarde</button><label class="btn">Restaurer une sauvegarde<input type="file" id="f-load" accept=".json,application/json" class="sr"></label></div></section>
   </main>
 
-  <footer>Son du piano : Salamander Grand Piano, Alexander Holm (CC BY 3.0). Gravure : Bravura, Steinberg (OFL). Transcription : Basic Pitch, Spotify (Apache 2.0). Tes données restent sur cet appareil.</footer>
+  <footer><p id="inst-foot" hidden><button class="btn" data-install>Installer l’application</button></p>Son du piano : Salamander Grand Piano, Alexander Holm (CC BY 3.0). Gravure : Bravura, Steinberg (OFL). Transcription : Basic Pitch, Spotify (Apache 2.0). Tes données restent sur cet appareil.</footer>
 </div>
 
 <div id="player" hidden>
@@ -231,18 +237,20 @@
   <div class="acts"><button class="btn" id="wr-no">Annuler</button><button class="btn" id="wr-try">Écouter</button><button class="btn main" id="wr-ok">Enregistrer le morceau</button></div>
 </dialog>
 
+<dialog id="d-inst" aria-labelledby="in-h"><img src="icons/icon.svg" alt="" width="72" height="72"><h2 id="in-h">Installer Piano Learn</h2><ol id="in-steps"></ol><p class="note" id="in-note"></p><div class="acts"><button class="btn main" id="in-ok">Compris</button></div></dialog>
+
 <div id="toast" role="status" hidden></div>
 
-<script src="fingering.js?v=5"></script>
-<script src="songs.js?v=5"></script>
-<script src="lessons.js?v=5"></script>
-<script src="transcribe.js?v=5"></script>
-<script src="midi.js?v=5"></script>
-<script src="chords.js?v=5"></script>
-<script src="audio.js?v=5"></script>
-<script src="staff.js?v=5"></script>
-<script src="player.js?v=5"></script>
-<script src="edit.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="fingering.js?v=6"></script>
+<script src="songs.js?v=6"></script>
+<script src="lessons.js?v=6"></script>
+<script src="transcribe.js?v=6"></script>
+<script src="midi.js?v=6"></script>
+<script src="chords.js?v=6"></script>
+<script src="audio.js?v=6"></script>
+<script src="staff.js?v=6"></script>
+<script src="player.js?v=6"></script>
+<script src="edit.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

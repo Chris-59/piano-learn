@@ -285,3 +285,10 @@ code { background: var(--page); padding: 1px 5px; border-radius: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: .01s !important; } #judge.show { animation: jd .6s steps(1) !important; } }
 .pair { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+/* ---------- Installation ---------- */
+.inst { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 22px; padding: 22px; background: var(--sheet); border-radius: 10px; }
+.inst img, #d-inst img { border-radius: 15px; }
+.inst h2 { font-size: 1.5rem; } .inst p { color: var(--soft); text-wrap: balance; }
+#inst-foot { margin-bottom: 18px; font-size: 1rem; }
+#d-inst { width: min(94vw, 470px); } #d-inst h2 { margin-top: 8px; }
+#d-inst ol { text-align: left; display: grid; gap: 10px; padding-left: 1.6em; margin: 0 auto 12px; max-width: 24em; }

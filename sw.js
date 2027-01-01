@@ -1,7 +1,7 @@
 // Hors ligne : le réseau d'abord pour rester à jour, la copie locale en secours.
 // Sons et polices ne changent pas : copie locale d'abord.
-const CACHE = "piano-learn-5";
-const SHELL = ["./", "index.html", "style.css?v=5", "manifest.webmanifest", "icons/icon.svg", ...["fingering", "songs", "lessons", "transcribe", "midi", "chords", "audio", "staff", "player", "edit", "app"].map((f) => f + ".js?v=5"), ...["figtree", "old-standard", "old-standard-bold", "bravura"].map((f) => "fonts/" + f + ".woff2")];
+const CACHE = "piano-learn-6";
+const SHELL = ["./", "index.html", "style.css?v=6", "manifest.webmanifest", "icons/icon.svg", ...["fingering", "songs", "lessons", "transcribe", "midi", "chords", "audio", "staff", "player", "edit", "app"].map((f) => f + ".js?v=6"), ...["figtree", "old-standard", "old-standard-bold", "bravura"].map((f) => "fonts/" + f + ".woff2")];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("piano-learn-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {

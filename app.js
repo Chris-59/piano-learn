@@ -602,5 +602,51 @@ $("f-load").addEventListener("change", async (e) => {
 
 route();
 
-// Installation et usage hors ligne
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+/* ================= Installation ================= */
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+let askInstall = null; // proposé par Chrome, Edge et Android
+function installUI() {
+  const ok = location.protocol.startsWith("http") && !standalone() && window.top === window;
+  $("inst-foot").hidden = !ok;
+  $("inst-card").hidden = !ok || store.get("pianoLearnNoInstall", false);
+}
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); askInstall = e; installUI(); });
+addEventListener("appinstalled", () => { askInstall = null; store.set("pianoLearnNoInstall", true); installUI(); keepOffline(); toast("Piano Learn est installé."); });
+
+function installSteps() {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (ios) return [["Touche le bouton <b>Partager</b>, le carré avec une flèche vers le haut.", "Choisis <b>Sur l’écran d’accueil</b>.", "Touche <b>Ajouter</b>."], (Object.keys(starsAll()).length || customRaw().length ? "L’application installée démarre à zéro : télécharge d’abord ta sauvegarde dans « Ajouter », puis restaure-la dans l’application. " : "") + (/CriOS|FxiOS|EdgiOS/.test(ua) ? "Si tu ne vois pas ce choix, ouvre la page dans Safari." : "")];
+  if (/Android/.test(ua)) return [["Ouvre le menu du navigateur, <b>⋮</b>.", "Choisis <b>Installer l’application</b> ou <b>Ajouter à l’écran d’accueil</b>."], ""];
+  if (/Edg\//.test(ua)) return [["Ouvre le menu <b>…</b>, en haut à droite.", "Choisis <b>Applications</b> (parfois dans <b>Plus d’outils</b>).", "Clique sur <b>Installer ce site en tant qu’application</b>, puis confirme."], "Si Piano Learn figure déjà dans la liste des applications, il est installé."];
+  if (/Chrome\//.test(ua)) return [["Ouvre le menu <b>⋮</b>, en haut à droite.", "Choisis <b>Caster, enregistrer et partager</b>.", "Clique sur <b>Installer la page en tant qu’application</b>."], "Si tu vois « Ouvrir dans Piano Learn », l’application est déjà installée."];
+  if (/Firefox\//.test(ua)) return [["Ouvre cette page dans <b>Edge</b>, <b>Chrome</b> ou <b>Safari</b>.", "Clique à nouveau sur <b>Installer l’application</b>."], "Firefox sur ordinateur n’installe pas toujours les sites."];
+  return [["Dans la barre des menus, ouvre <b>Fichier</b>.", "Choisis <b>Ajouter au Dock</b>, puis <b>Ajouter</b>."], ""];
+}
+async function install() {
+  if (askInstall) { // le navigateur affiche sa propre fenêtre
+    const p = askInstall; askInstall = null;
+    p.prompt();
+    await p.userChoice.catch(() => {});
+    return;
+  }
+  const [steps, note] = installSteps();
+  $("in-steps").innerHTML = steps.map((x) => `<li>${x}</li>`).join(""); $("in-note").innerHTML = note;
+  $("d-inst").showModal();
+}
+document.querySelectorAll("[data-install]").forEach((b) => b.addEventListener("click", install));
+$("in-ok").addEventListener("click", () => $("d-inst").close());
+$("inst-no").addEventListener("click", () => { store.set("pianoLearnNoInstall", true); installUI(); });
+installUI();
+
+// Une fois installée, l'application garde tous les sons pour jouer sans connexion
+async function keepOffline() {
+  try {
+    await navigator.serviceWorker.ready;
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+    for (const [n] of SAMPLE_NAMES) await fetch("samples/" + n + ".mp3");
+    for (const f of ["transcription.js?v=4", "model.json", "group1-shard1of1.bin"]) await fetch("ia/" + f);
+  } catch (e) { /* on réessaiera à la prochaine ouverture */ }
+}
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("sw.js").then(() => { if (standalone()) setTimeout(keepOffline, 4000); }).catch(() => {});
+}

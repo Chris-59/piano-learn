@@ -33,7 +33,7 @@ Aucune dépendance, aucune étape de construction.
 | `midi.js`, `transcribe.js`, `chords.js` | import MIDI, transcription, accords |
 | `sw.js`, `manifest.webmanifest` | installation et mode hors ligne |
 
-Après une modification, augmenter `?v=5` dans `index.html` et `sw.js`, ainsi que le nom du cache dans `sw.js`.
+Après une modification, augmenter `?v=6` dans `index.html` et `sw.js`, ainsi que le nom du cache dans `sw.js`.
 
 ## Crédits
 
