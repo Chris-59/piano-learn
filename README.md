@@ -10,7 +10,7 @@ Apprendre le piano dans le navigateur : https://chris-59.github.io/piano-learn/
 - Main gauche, main droite ou les deux ; l'autre main peut être jouée par l'application
 - Tempo de 30 à 150 %, répétition d'un passage, métronome, décompte, transposition
 - **Parcours** de 20 leçons avec étoiles, **Lecture** de notes sur la portée, **Jeu libre** avec nom des accords et enregistrement
-- **Ajouter** un morceau : fichier MIDI, fichier audio, micro ou saisie des notes
+- **Ajouter** un morceau : fichier MIDI, fichier audio ou micro (accords reconnus), ou saisie des notes
 - Joue avec un clavier MIDI, un piano acoustique (par le micro), l'écran tactile, la souris ou le clavier de l'ordinateur
 - S'installe comme une application et fonctionne hors ligne
 
@@ -31,10 +31,11 @@ Aucune dépendance, aucune étape de construction.
 | `midi.js`, `transcribe.js`, `chords.js` | import MIDI, transcription, accords |
 | `sw.js`, `manifest.webmanifest` | installation et mode hors ligne |
 
-Après une modification, augmenter `?v=3` dans `index.html` et `sw.js`, ainsi que le nom du cache dans `sw.js`.
+Après une modification, augmenter `?v=4` dans `index.html` et `sw.js`, ainsi que le nom du cache dans `sw.js`.
 
 ## Crédits
 
 - Son : Salamander Grand Piano V3, Alexander Holm, CC BY 3.0 (échantillons raccourcis et convertis)
+- Transcription : Basic Pitch, Spotify, et TensorFlow.js, Google, Apache 2.0 (`ia/`, chargé seulement à la première transcription)
 - Police musicale : Bravura, Steinberg, SIL Open Font License
 - Polices : Figtree et Old Standard TT, SIL Open Font License

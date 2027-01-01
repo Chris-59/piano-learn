@@ -201,7 +201,8 @@ $("clef-seg").addEventListener("click", (e) => { const b = e.target.closest("but
 /* ================= Ajouter ================= */
 const say = (t) => { $("add-status").textContent = t; $("add-status").scrollIntoView({ block: "nearest" }); };
 const baseName = (f) => f.name.replace(/\.[^.]+$/, "").slice(0, 60);
-const addBpm = () => Math.min(240, Math.max(40, parseInt($("add-bpm").value, 10) || 100));
+const addBpm = () => { const v = parseInt($("add-bpm").value, 10); return v ? Math.min(240, Math.max(40, v)) : 0; }; // vide = automatique
+const hearing = (p) => say(p ? "Écoute des notes : " + Math.round(p * 100) + " %" : "Préparation de l’analyse…");
 function added(c, n) {
   const id = addCustom(c);
   $("add-status").innerHTML = `« ${esc(c.title)} » est ajouté (${n} note${n > 1 ? "s" : ""}). <a href="#/jouer/${id}">Jouer ce morceau</a>`;
@@ -215,14 +216,13 @@ $("f-midi").addEventListener("change", async (e) => {
     added({ title: baseName(f), bpm: m.bpm, sig: m.sig, text: notesToText(m.notes), by: "Import MIDI" }, m.notes.length);
   } catch (x) { say("Import impossible : " + (x instanceof RangeError ? "le fichier MIDI est incomplet ou abîmé." : x.message)); }
 });
-const count = (t) => t.split("\n").length;
 $("f-audio").addEventListener("change", async (e) => {
   const f = e.target.files[0]; e.target.value = "";
   if (!f) return;
   try {
-    say("Analyse de la mélodie…");
-    const text = await transcribeAudioFile(f, addBpm(), (p) => say("Analyse de la mélodie : " + Math.round(p * 100) + " %"));
-    added({ title: baseName(f), bpm: addBpm(), text, by: "Transcription audio" }, count(text));
+    hearing(0);
+    const r = await transcribeAudioFile(f, addBpm(), hearing);
+    added({ title: baseName(f), bpm: r.bpm, text: r.text, by: "Transcription audio" }, r.count);
   } catch (x) { say("Transcription impossible : " + (x.name === "EncodingError" ? "ce format audio n’est pas lisible par le navigateur." : x.message)); }
 });
 let rec = null;
@@ -232,16 +232,27 @@ $("b-rec").addEventListener("click", async () => {
   if (rec) {
     const s = rec; rec = null; b.disabled = true;
     try {
-      say("Analyse de la mélodie…");
-      const text = await transcribeBuffer(await s.stop(), addBpm(), (p) => say("Analyse de la mélodie : " + Math.round(p * 100) + " %"));
-      added({ title: "Enregistrement du " + new Date().toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), bpm: addBpm(), text, by: "Micro" }, count(text));
+      hearing(0);
+      const r = await transcribeBuffer(await s.stop(), addBpm(), hearing);
+      added({ title: "Enregistrement du " + new Date().toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), bpm: r.bpm, text: r.text, by: "Micro" }, r.count);
     } catch (x) { say("Transcription impossible : " + x.message); }
     b.disabled = false; b.textContent = "Enregistrer";
     return;
   }
   try {
-    rec = await recordFromMic((m) => say(m ? "J’entends : " + nameOf(m) : "Enregistrement en cours. Joue ta mélodie."));
-    b.textContent = "Arrêter et transcrire"; say("Enregistrement en cours. Joue ta mélodie.");
+    say("Autorise le micro pour commencer.");
+    let heard = 0;
+    const t0 = Date.now(), box = $("add-status");
+    rec = await recordFromMic((m, level) => {
+      if (!rec) return;
+      const s = Math.floor((Date.now() - t0) / 1000);
+      heard = Math.max(heard, level);
+      $("mic-t").textContent = heard < 0.002 && s > 3 ? "Je n’entends rien. Vérifie le micro choisi dans le navigateur." : level < 0.004 && heard < 0.01 && s > 3 ? "Le son est très faible : rapproche l’appareil." : `J’écoute… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      $("mic-l").style.transform = `scaleX(${Math.min(1, Math.sqrt(level) * 2.2)})`;
+      if (s >= MAX_SEC) b.click();
+    });
+    box.innerHTML = '<span id="mic-t">J’écoute… 0:00</span><span class="level"><i id="mic-l"></i></span>';
+    b.textContent = "Arrêter et transcrire";
   } catch (x) { say("Micro indisponible : " + micWhy(x)); }
 });
 $("b-write").addEventListener("click", () => { $("wr-err").textContent = ""; $("d-write").showModal(); });
@@ -497,7 +508,7 @@ const PAGES = { "": "v-home", parcours: "v-parcours", lecture: "v-lecture", ajou
 function route() {
   const [, page = "", id] = location.hash.replace(/^#/, "").split("/");
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
-  if (rec && page !== "ajouter") { rec.stop(); rec = null; $("b-rec").textContent = "Enregistrer"; say(""); }
+  if (rec && page !== "ajouter") { const s = rec; rec = null; s.stop(); $("b-rec").textContent = "Enregistrer"; say(""); }
   if (page === "jouer") { const s = findSong(decodeURIComponent(id || "")); if (s) { openPlayer(s); return; } location.replace("#/"); return; }
   if (page === "libre") { openFree(); return; }
   if (!$("player").hidden) closePlayer();

@@ -11,7 +11,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -80,17 +80,18 @@
     <div class="ways">
       <section class="way"><h2>Fichier MIDI</h2><p>Le plus fidèle : accords, rythmes et deux mains sont conservés.</p>
         <label class="btn main">Choisir un fichier .mid<input type="file" id="f-midi" accept=".mid,.midi,audio/midi" class="sr"></label></section>
-      <section class="way"><h2>Fichier audio</h2><p>Pour une mélodie simple, une note à la fois. Les 60 premières secondes sont analysées.</p>
+      <section class="way"><h2>Fichier audio</h2><p>Un enregistrement de piano devient une partition, accords compris. Trois minutes au maximum.</p>
         <label class="btn main">Choisir un fichier audio<input type="file" id="f-audio" accept="audio/*" class="sr"></label></section>
-      <section class="way"><h2>Microphone</h2><p>Joue ou chante une mélodie : elle devient une partition.</p>
+      <section class="way"><h2>Microphone</h2><p>Fais écouter du piano, ou joue toi-même : les notes et les accords deviennent une partition.</p>
         <button class="btn main" id="b-rec">Enregistrer</button></section>
       <section class="way"><h2>Écrire les notes</h2><p>Saisis la mélodie au clavier, ligne par ligne.</p>
         <button class="btn main" id="b-write">Ouvrir l’éditeur</button></section>
     </div>
-    <label class="bpm">Tempo de l’enregistrement audio ou micro <input type="number" id="add-bpm" value="100" min="40" max="240"> battements par minute</label>
+    <label class="bpm">Tempo, si tu le connais <input type="number" id="add-bpm" placeholder="auto" min="40" max="240"> battements par minute</label>
+    <p class="note tipline">Le meilleur résultat vient d’un piano seul, sans voix ni batterie. Il reste souvent quelques notes à corriger.</p>
   </main>
 
-  <footer>Son du piano : Salamander Grand Piano, Alexander Holm (CC BY 3.0). Gravure : Bravura, Steinberg (OFL). Tes données restent sur cet appareil.</footer>
+  <footer>Son du piano : Salamander Grand Piano, Alexander Holm (CC BY 3.0). Gravure : Bravura, Steinberg (OFL). Transcription : Basic Pitch, Spotify (Apache 2.0). Tes données restent sur cet appareil.</footer>
 </div>
 
 <div id="player" hidden>
@@ -185,15 +186,15 @@
 
 <div id="toast" role="status" hidden></div>
 
-<script src="fingering.js?v=3"></script>
-<script src="songs.js?v=3"></script>
-<script src="lessons.js?v=3"></script>
-<script src="transcribe.js?v=3"></script>
-<script src="midi.js?v=3"></script>
-<script src="chords.js?v=3"></script>
-<script src="audio.js?v=3"></script>
-<script src="staff.js?v=3"></script>
-<script src="player.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="fingering.js?v=4"></script>
+<script src="songs.js?v=4"></script>
+<script src="lessons.js?v=4"></script>
+<script src="transcribe.js?v=4"></script>
+<script src="midi.js?v=4"></script>
+<script src="chords.js?v=4"></script>
+<script src="audio.js?v=4"></script>
+<script src="staff.js?v=4"></script>
+<script src="player.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

@@ -107,60 +107,153 @@ async function extractSegments(data, sr, onProgress) {
   return segments;
 }
 
-// Segments -> texte de partition, calé sur la double croche
-function segmentsToSongText(segments, bpm) {
-  const q = (sec) => Math.round(((sec * bpm) / 60) * 4) / 4;
-  const t0 = segments[0].startSec;
-  const notes = [];
-  for (const s of segments) {
-    const t = q(s.startSec - t0), last = notes[notes.length - 1];
-    if (last && last.t === t) continue;
-    notes.push({ t, dur: Math.max(0.25, q(s.durSec)), midi: s.midi, hand: s.midi >= 57 ? "R" : "L" });
-  }
-  return notesToText(notes);
-}
+const MAX_SEC = 180;
 
+// Fichier ou micro -> { text, bpm, count }. bpm = 0 : tempo estimé automatiquement.
 async function transcribeAudioFile(file, bpm, onProgress) {
   ensureAudio();
-  onProgress && onProgress(0);
-  const rawBuf = await file.arrayBuffer();
-  const audioBuf = await audioCtx.decodeAudioData(rawBuf);
-  return transcribeBuffer(audioBuf, bpm, onProgress);
+  return transcribeBuffer(await audioCtx.decodeAudioData(await file.arrayBuffer()), bpm, onProgress);
 }
 
-// Transcrit n'importe quel AudioBuffer (fichier décodé ou capture micro)
-async function transcribeBuffer(audioBuf, bpm, onProgress) {
-  onProgress && onProgress(0);
-
-  // Mixdown mono, limité aux 60 premières secondes
-  const MAX_SEC = 60;
-  const n = Math.min(audioBuf.length, Math.floor(audioBuf.sampleRate * MAX_SEC));
-  let mono;
-  if (audioBuf.numberOfChannels > 1) {
-    const a = audioBuf.getChannelData(0);
-    const b = audioBuf.getChannelData(1);
-    mono = new Float32Array(n);
-    for (let i = 0; i < n; i++) mono[i] = (a[i] + b[i]) / 2;
-  } else {
-    mono = audioBuf.getChannelData(0).subarray(0, n);
+async function transcribeBuffer(buf, bpm, onProgress) {
+  const { data, peak } = await toMono(buf, 22050);
+  if (peak < 0.0015) throw new Error("le son capté est presque nul. Vérifie que le bon micro est choisi dans les réglages du navigateur et que son volume n’est pas à zéro.");
+  let notes;
+  try {
+    notes = cleanNotes(await hearNotes(data, onProgress));
+  } catch (e) { // appareil trop ancien ou module indisponible : mélodie seule
+    console.warn("Basic Pitch indisponible, analyse simple :", e);
+    const low = new Float32Array(data.length >> 1);
+    for (let i = 0; i < low.length; i++) low[i] = (data[2 * i] + data[2 * i + 1]) / 2;
+    notes = (await extractSegments(low, 11025, onProgress)).map((s) => ({ t: s.startSec, d: s.durSec, midi: s.midi, a: 1 }));
   }
+  if (!notes.length) throw new Error("aucune note reconnue. Rapproche l’appareil du piano ou du haut-parleur, monte un peu le son et évite les bruits autour.");
+  const tempo = bpm || guessTempo(notes);
+  const out = quantize(notes, tempo);
+  return { text: notesToText(out), bpm: tempo, count: out.length };
+}
 
-  // Rééchantillonnage linéaire vers 11025 Hz (suffisant pour la détection de hauteur)
-  const targetSr = 11025;
-  const ratio = audioBuf.sampleRate / targetSr;
-  const m = Math.floor(n / ratio);
-  const data = new Float32Array(m);
-  for (let i = 0; i < m; i++) {
-    const pos = i * ratio;
-    const i0 = Math.floor(pos);
-    const i1 = Math.min(i0 + 1, n - 1);
-    const frac = pos - i0;
-    data[i] = mono[i0] * (1 - frac) + mono[i1] * frac;
+// Mono, 22 050 Hz, volume ramené au maximum : un micro faible devient exploitable
+async function toMono(buf, sr) {
+  const len = Math.max(1, Math.floor(Math.min(buf.duration, MAX_SEC) * sr));
+  const ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, len, sr);
+  const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter();
+  src.buffer = buf; hp.type = "highpass"; hp.frequency.value = 30;
+  src.connect(hp).connect(ctx.destination); src.start();
+  const data = (await ctx.startRendering()).getChannelData(0);
+  const abs = new Float32Array(Math.ceil(len / 64));
+  let peak = 0;
+  for (let i = 0; i < len; i++) { const v = Math.abs(data[i]); if (v > abs[i >> 6]) abs[i >> 6] = v; if (v > peak) peak = v; }
+  // un choc isolé (clic, porte) ne doit pas écraser le reste
+  const ref = Math.max(peak * 0.2, abs.sort()[Math.floor(abs.length * 0.99)]) || 1;
+  for (let i = 0; i < len; i++) data[i] = Math.max(-1, Math.min(1, (data[i] / ref) * 0.7));
+  return { data, peak };
+}
+
+let hearer = null;
+function hearNotes(audio, onProgress) {
+  return new Promise((ok, no) => {
+    if (!hearer) hearer = new Worker("ia/transcription.js?v=4");
+    const w = hearer, fail = (m) => { w.terminate(); hearer = null; no(new Error(m)); };
+    w.onerror = (e) => fail(e.message || "chargement impossible");
+    w.onmessage = ({ data: d }) => {
+      if (d.error) fail(d.error);
+      else if (d.notes) ok(d.notes);
+      else if (onProgress) onProgress(d.progress);
+    };
+    w.postMessage({ audio, onset: 0.5, frame: 0.3, min: 8 });
+  });
+}
+
+// Retire les notes fantômes : harmoniques d'une note plus forte, résonances, sons trop faibles
+function cleanNotes(raw) {
+  const ns = raw.filter((n) => n.midi >= 21 && n.midi <= 108).sort((a, b) => a.t - b.t || a.midi - b.midi);
+  const ghost = new Set([12, 19, 24, 28, 31, 36]);
+  return ns.filter((n) => {
+    if (n.a < 0.3) return false;
+    for (const m of ns) {
+      if (m === n || m.t > n.t + 0.06) continue;
+      // harmonique : la note grave, plus forte, sonne encore
+      if (ghost.has(n.midi - m.midi) && m.t + m.d > n.t + 0.03 && n.a < m.a * (n.t - m.t > 0.12 ? 0.6 : 0.66)) return false;
+      // résonance : une note qui finit semble rejouée, brièvement, quand une autre est attaquée
+      if (m.midi === n.midi && m.t < n.t - 0.05 && n.t - (m.t + m.d) < 0.14 && n.d < 0.24 && n.a < m.a * 0.97 &&
+          ns.some((o) => o.midi !== n.midi && Math.abs(o.t - n.t) < 0.05 && o.a > n.a * 1.03)) return false;
+    }
+    return true;
+  });
+}
+
+// Tempo : la pulsation dont les subdivisions tombent le mieux sur les attaques
+function guessTempo(notes) {
+  const on = [];
+  for (const n of notes) if (!on.length || n.t - on[on.length - 1] > 0.05) on.push(n.t);
+  if (on.length < 4) return 100;
+  let best = [0, 100];
+  for (let bpm = 56; bpm <= 168; bpm++) {
+    let s = 0;
+    // des notes proches les unes des autres sont comparées entre elles : tolère un jeu un peu souple
+    for (const [div, k] of [[1, 1], [2, 0.8], [4, 0.35]]) {
+      let sum = 0, c = 0;
+      for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length && j <= i + 6; j++) { sum += Math.cos(2 * Math.PI * ((on[j] - on[i]) * bpm * div) / 60); c++; }
+      s += (k * sum) / c;
+    }
+    s -= 0.6 * Math.pow(Math.log2(bpm / 92), 2);
+    if (s > best[0]) best = [s, bpm];
   }
+  return best[1];
+}
 
-  const segments = await extractSegments(data, targetSr, onProgress);
-  if (!segments.length) throw new Error("aucune mélodie détectée. Rapproche le micro et joue une note à la fois.");
-  return segmentsToSongText(segments, bpm);
+// Calage sur la double croche, note après note pour absorber les petites dérives de tempo
+function quantize(notes, bpm) {
+  const k = bpm / 60, q = (x) => Math.round(x * 4) / 4;
+  const groups = [];
+  for (const n of notes) {
+    const g = groups[groups.length - 1];
+    if (g && n.t - g.t < 0.07) g.notes.push(n); else groups.push({ t: n.t, notes: [n] });
+  }
+  let prevT = groups[0].t, beat = 0, drift = 0;
+  const out = new Map();
+  groups.forEach((g, i) => {
+    if (i) {
+      const real = (g.t - prevT) * k + drift, step = q(real);
+      drift = Math.max(-0.12, Math.min(0.12, (real - step) * 0.7));
+      beat += step; prevT = g.t;
+    }
+    for (const n of g.notes) {
+      const key = beat + "|" + n.midi, dur = Math.max(0.25, q(n.d * k)), old = out.get(key);
+      if (!old || old.dur < dur) out.set(key, { t: beat, midi: n.midi, dur });
+    }
+  });
+  const res = [...out.values()].sort((a, b) => a.t - b.t || a.midi - b.midi);
+  splitHands(res);
+  // une même touche ne peut pas être rejouée sans être relâchée
+  for (const n of res) { const nx = res.find((m) => m.midi === n.midi && m.t > n.t); if (nx) n.dur = Math.min(n.dur, nx.t - n.t); }
+  return res;
+}
+
+// Partage entre les mains : on suit la position de chacune, sans dépasser une neuvième
+function splitHands(notes) {
+  const ts = [...new Set(notes.map((n) => n.t))];
+  let L = 50, R = 70;
+  for (const t of ts) {
+    const g = notes.filter((n) => n.t === t);
+    let best = [Infinity, 0];
+    for (let c = 0; c <= g.length; c++) { // c premières notes à gauche
+      const l = g.slice(0, c), r = g.slice(c), mid = (a) => a.reduce((s, n) => s + n.midi, 0) / a.length;
+      let cost = 0;
+      for (const [a, pos] of [[l, L], [r, R]]) if (a.length) {
+        const span = a[a.length - 1].midi - a[0].midi;
+        cost += Math.abs(mid(a) - pos) * 0.5 * a.length / g.length + (span > 14 ? 30 + span : 0) + (a.length > 5 ? 40 : 0);
+      }
+      cost += l.filter((n) => n.midi > 64).length * 4 + r.filter((n) => n.midi < 53).length * 4;
+      if (l.length && r.length && g[g.length - 1].midi - g[0].midi <= 12) cost += 4; // accord serré : une seule main
+      if (cost < best[0]) best = [cost, c];
+    }
+    g.forEach((n, i) => { n.hand = i < best[1] ? "L" : "R"; });
+    const l = g.filter((n) => n.hand === "L"), r = g.filter((n) => n.hand === "R");
+    if (l.length) L = L * 0.6 + (l.reduce((s, n) => s + n.midi, 0) / l.length) * 0.4;
+    if (r.length) R = R * 0.6 + (r.reduce((s, n) => s + n.midi, 0) / r.length) * 0.4;
+  }
 }
 
 /* ================= Capture micro ================= */
